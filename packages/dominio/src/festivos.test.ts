@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { esFestivo, festivosColombia, pascua, registrarCalendario } from './festivos';
+
+const fechas = (a: number) => festivosColombia(a).map((f) => f.fecha);
+
+describe('pascua', () => {
+  it('fechas conocidas', () => {
+    expect(pascua(2025)).toBe('2025-04-20');
+    expect(pascua(2026)).toBe('2026-04-05');
+    expect(pascua(2027)).toBe('2027-03-28');
+    expect(pascua(2000)).toBe('2000-04-23');
+  });
+});
+
+describe('festivos de Colombia', () => {
+  it('2025', () => {
+    expect(fechas(2025)).toEqual([
+      '2025-01-01',
+      '2025-01-06',
+      '2025-03-24',
+      '2025-04-17',
+      '2025-04-18',
+      '2025-05-01',
+      '2025-06-02',
+      '2025-06-23',
+      '2025-06-30',
+      '2025-07-20',
+      '2025-08-07',
+      '2025-08-18',
+      '2025-10-13',
+      '2025-11-03',
+      '2025-11-17',
+      '2025-12-08',
+      '2025-12-25',
+    ]);
+  });
+  it('2026', () => {
+    expect(fechas(2026)).toEqual([
+      '2026-01-01',
+      '2026-01-12',
+      '2026-03-23',
+      '2026-04-02',
+      '2026-04-03',
+      '2026-05-01',
+      '2026-05-18',
+      '2026-06-08',
+      '2026-06-15',
+      '2026-06-29',
+      '2026-07-20',
+      '2026-08-07',
+      '2026-08-17',
+      '2026-10-12',
+      '2026-11-02',
+      '2026-11-16',
+      '2026-12-08',
+      '2026-12-25',
+    ]);
+  });
+  it('2027', () => {
+    expect(fechas(2027)).toEqual([
+      '2027-01-01',
+      '2027-01-11',
+      '2027-03-22',
+      '2027-03-25',
+      '2027-03-26',
+      '2027-05-01',
+      '2027-05-10',
+      '2027-05-31',
+      '2027-06-07',
+      '2027-07-05',
+      '2027-07-20',
+      '2027-08-07',
+      '2027-08-16',
+      '2027-10-18',
+      '2027-11-01',
+      '2027-11-15',
+      '2027-12-08',
+      '2027-12-25',
+    ]);
+  });
+  it('fusiona festivos coincidentes con ambos nombres', () => {
+    const f = festivosColombia(2025).find((x) => x.fecha === '2025-06-30');
+    expect(f?.nombre).toContain('Sagrado Corazón');
+    expect(f?.nombre).toContain('San Pedro');
+  });
+  it('rechaza años fuera de rango', () => {
+    expect(() => festivosColombia(1983)).toThrow(RangeError);
+    expect(() => festivosColombia(2200)).toThrow(RangeError);
+    expect(festivosColombia(1984).length).toBeGreaterThan(10);
+    expect(festivosColombia(2199).length).toBeGreaterThan(10);
+  });
+  it('los trasladables siempre caen en lunes', () => {
+    for (let a = 1984; a <= 2199; a++) {
+      for (const f of festivosColombia(a)) {
+        if (
+          /Reyes|San José|Asunción|Raza|Santos|Cartagena|Ascensión|Corpus|Sagrado/.test(f.nombre)
+        ) {
+          expect(new Date(`${f.fecha}T00:00:00Z`).getUTCDay()).toBe(1);
+        }
+      }
+    }
+  });
+});
+
+describe('esFestivo y registro de países', () => {
+  it('CO por defecto', () => {
+    expect(esFestivo('2026-12-25')).toBe(true);
+    expect(esFestivo('2026-12-24')).toBe(false);
+  });
+  it('país desconocido lanza error y se puede registrar', () => {
+    expect(() => esFestivo('2026-01-01', 'XX')).toThrow(/XX/);
+    registrarCalendario('XX', (anio) => [{ fecha: `${anio}-02-02`, nombre: 'Prueba' }]);
+    expect(esFestivo('2026-02-02', 'XX')).toBe(true);
+    expect(esFestivo('2026-02-03', 'xx')).toBe(false);
+  });
+});

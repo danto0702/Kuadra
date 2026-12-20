@@ -14,6 +14,7 @@
     "build": "tsc --noEmit"
   },
   "devDependencies": {
+    "fast-check": "^5.0.1",
     "vitest": "^3.2.4"
   }
 }
