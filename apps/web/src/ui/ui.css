@@ -1,0 +1,171 @@
+.icono {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Botón ---------- */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 22px;
+  border-radius: var(--radius-pill);
+  border: var(--borde) solid transparent;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.boton--primario {
+  background: var(--yellow);
+  color: var(--ink);
+  border-color: var(--yellow);
+}
+.boton--primario:hover:not(:disabled) {
+  background: var(--amber-deep);
+  border-color: var(--amber-deep);
+}
+.boton--primario:active:not(:disabled) {
+  background: var(--amber-deep);
+}
+.boton--secundario {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.boton--secundario:hover:not(:disabled) {
+  background: var(--amber-soft);
+}
+.boton--peligro {
+  background: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
+}
+.boton--peligro:hover:not(:disabled) {
+  filter: brightness(0.9);
+}
+.boton--fantasma {
+  background: transparent;
+  color: var(--ink);
+}
+.boton--fantasma:hover:not(:disabled) {
+  background: var(--amber-soft);
+}
+.boton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.boton[aria-busy='true'] {
+  cursor: progress;
+}
+.girar {
+  animation: girar 1s linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Tarjeta ---------- */
+.tarjeta {
+  background: var(--paper);
+  border: var(--borde) solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+
+/* ---------- Insignia ---------- */
+.insignia {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 8px;
+  border-radius: var(--radius-pill);
+  border: var(--borde) solid currentColor;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--paper);
+}
+.insignia--cobrado {
+  color: var(--ok);
+}
+.insignia--por-verificar {
+  color: var(--warn);
+  background: var(--amber-soft);
+}
+.insignia--mora {
+  color: var(--danger);
+}
+.insignia--parcial {
+  color: var(--amber-ink);
+  background: var(--amber-soft);
+}
+
+/* ---------- Campo ---------- */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.campo__etiqueta {
+  font-weight: 600;
+}
+.campo__ayuda {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.campo__entrada {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: var(--borde) solid var(--ink);
+  background: var(--paper);
+}
+.campo__entrada[aria-invalid='true'] {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+.campo__error {
+  color: var(--danger);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ---------- Cifra ---------- */
+.cifra {
+  font-family: var(--font-titulo);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Conexión ---------- */
+.conexion {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 1px solid currentColor;
+}
+.conexion--si {
+  color: var(--on-night);
+}
+.conexion--no {
+  background: var(--yellow);
+  color: var(--ink);
+  border-color: var(--yellow);
+}

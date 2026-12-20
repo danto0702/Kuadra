@@ -1,0 +1,43 @@
+:root {
+  --bg: #fffdf7;
+  --paper: #ffffff;
+  --line: #ece4cc;
+  --line-2: #e2ded3;
+  --yellow: #ffc107;
+  --amber-deep: #f2b300;
+  --amber-ink: #7d5b00;
+  --amber-soft: #fff1c2;
+  --ink: #1f1f1f;
+  --night: #1f1f1f;
+  --night-2: #2a2927;
+  --on-night: #f4f1ea;
+  --muted: #5a5754;
+  --ok: #1b7a3d;
+  --warn: #8a5a00;
+  --danger: #b3261e;
+  --radius-card: 22px;
+  --radius-pill: 999px;
+  --shadow: 0 24px 60px -28px rgba(31, 31, 31, 0.35);
+
+  /* Derivados de uso interno (no son tokens de marca) */
+  --borde: 1px;
+  --font-titulo: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-texto: 'Geist Variable', system-ui, sans-serif;
+}
+
+/* Modo "sol": alto contraste para la calle */
+[data-tema='sol'] {
+  --bg: #ffffff;
+  --paper: #ffffff;
+  --line: #1f1f1f;
+  --line-2: #1f1f1f;
+  --ink: #000000;
+  --muted: #1f1f1f;
+  --amber-ink: #5c4200;
+  --amber-soft: #fff3c4;
+  --ok: #0f5c2b;
+  --warn: #6b4500;
+  --danger: #8f1c16;
+  --shadow: none;
+  --borde: 2px;
+}
