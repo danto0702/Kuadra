@@ -44,7 +44,7 @@ Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas.
 | # | Etapa | Criterio de aceptación | Estado |
 |---|---|---|---|
 | 0 | Monorepo, CI, PWA base, sistema de diseño y shell responsive | `npm run check` verde; PWA instalable; contraste AA; objetivos táctiles ≥48 px | Hecha |
-| 1 | Esquema Supabase, RLS multi-empresa, auditoría encadenada, prohibición de DELETE | Pruebas: una organización no lee datos de otra; DELETE financiero falla | Lista para desplegar (`npm run test:db`; ver `supabase/README.md`) |
+| 1 | Esquema Supabase, RLS multi-empresa, auditoría encadenada, prohibición de DELETE | Pruebas: una organización no lee datos de otra; DELETE financiero falla | Hecha: desplegada en el proyecto de CuentaFacil, schema `kuadra` (`npm run test:db`) |
 | 2 | Motor de créditos (`@kuadra/dominio`): frecuencias, festivos CO, modalidades, FIFO, renovaciones | >1.000 casos de propiedades sin descuadre de un peso | Pendiente |
 | 3 | App del cobrador offline: ruta, cobro en ≤3 toques, mixto, gastos, novedades | Jornada en modo avión sincroniza sin duplicados | Pendiente |
 | 4 | Bandeja de verificación (triage) y reversión | 30 comprobantes en <1 min con teclado | Pendiente |
