@@ -17,7 +17,8 @@
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
-    "e2e": "npm run e2e -w @kuadra/web"
+    "e2e": "npm run e2e -w @kuadra/web",
+    "test:db": "bash supabase/tests/correr.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
