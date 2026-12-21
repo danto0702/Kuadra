@@ -1,0 +1,198 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { HojaCobro } from '../componentes/HojaCobro';
+import { HojaNovedad } from '../componentes/FormNovedad';
+import { useApp } from '../app/contexto';
+import { useRuta } from '../app/useRuta';
+import { enlaceWhatsApp, telefonoWhatsApp } from '../datos/comprobante';
+import { fechaCorta, horaCorta, pesosTxt } from '../datos/formato';
+import { TIPOS_NOVEDAD } from '../datos/operaciones';
+import { Boton, Icono, InsigniaEstado, Tarjeta } from '../ui';
+
+const ETIQUETA_CUOTA = { pendiente: 'Pendiente', parcial: 'Parcial', pagada: 'Pagada' } as const;
+const NOMBRE_NOVEDAD = new Map<string, string>(TIPOS_NOVEDAD);
+
+export function PaginaCliente() {
+  const { id = '' } = useParams();
+  const { db } = useApp();
+  const { filas, caja, cargando, org } = useRuta();
+  const fila = filas.find((f) => f.cliente.id === id);
+  const novedades = useLiveQuery(
+    () => db.novedades.where('cliente_id').equals(id).toArray(),
+    [db, id],
+  );
+  const [cobrando, setCobrando] = useState(false);
+  const [novedad, setNovedad] = useState(false);
+
+  if (cargando) return <p className="pagina__apoyo">Cargando…</p>;
+  if (!fila) {
+    return (
+      <>
+        <h1 className="pagina__titulo">No encontramos al cliente</h1>
+        <Link to="/clientes" className="boton boton--secundario">
+          Volver a clientes
+        </Link>
+      </>
+    );
+  }
+  const c = fila.cliente;
+  const nombre = c.apodo || c.nombre;
+  const tel = c.telefono;
+  const wa = telefonoWhatsApp(tel);
+  const cuotas = [...fila.cuotas].sort(
+    (a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero,
+  );
+  const pagos = fila.pagosHoy;
+
+  return (
+    <>
+      <div className="ruta__cabeza">
+        <div>
+          <h1 className="pagina__titulo">{nombre}</h1>
+          {c.apodo ? <p className="pagina__apoyo">{c.nombre}</p> : null}
+        </div>
+        {fila.estado ? <InsigniaEstado estado={fila.estado} /> : null}
+      </div>
+
+      <Tarjeta className="ficha__bloque" aria-label="Contacto">
+        <p>{c.direccion ?? 'Sin dirección'}</p>
+        {c.documento ? <p className="pagina__apoyo">Documento {c.documento}</p> : null}
+        <div className="ficha__acciones">
+          {tel ? (
+            <a className="boton boton--secundario" href={`tel:${tel.replace(/[^\d+]/g, '')}`}>
+              <Icono id="user" />
+              <span>Llamar</span>
+            </a>
+          ) : null}
+          {wa ? (
+            <a
+              className="boton boton--secundario"
+              href={enlaceWhatsApp(
+                tel,
+                `Hola ${c.nombre}, te escribo de ${org?.nombre ?? 'tu negocio'}.`,
+              )}
+              target="_blank"
+              rel="noopener"
+            >
+              <Icono id="whatsapp" />
+              <span>WhatsApp</span>
+            </a>
+          ) : null}
+          {!tel ? <p className="pagina__apoyo">Sin teléfono registrado.</p> : null}
+        </div>
+      </Tarjeta>
+
+      <Tarjeta className="ficha__bloque" aria-labelledby="ficha-credito">
+        <h2 id="ficha-credito" className="mas__subtitulo">
+          Crédito
+        </h2>
+        {fila.credito ? (
+          <>
+            <p>
+              Saldo <strong className="cifra">{pesosTxt(fila.saldoTotal)}</strong>
+              {fila.diasMora > 0 ? ` · ${fila.diasMora} días de mora` : ''}
+            </p>
+            <ul className="ficha__lista">
+              {cuotas.map((q) => (
+                <li key={q.id} className="ficha__fila">
+                  <span>
+                    Cuota {q.numero} · {fechaCorta(q.vencimiento)}
+                  </span>
+                  <span className="cifra">{pesosTxt(q.saldo)}</span>
+                  <span className={`ficha__estado ficha__estado--${q.estadoCuota}`}>
+                    {ETIQUETA_CUOTA[q.estadoCuota]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="pagina__apoyo">
+            Este cliente aún no tiene un crédito activo. Tu supervisor lo crea desde el panel.
+          </p>
+        )}
+        {fila.credito && fila.saldoTotal > 0 ? (
+          <Boton
+            icono="money"
+            disabled={!caja}
+            onClick={() => setCobrando(true)}
+            aria-label={`Cobrar a ${nombre}`}
+          >
+            Cobrar
+          </Boton>
+        ) : null}
+        {!caja && fila.credito ? (
+          <p className="pagina__apoyo">
+            Tu caja de hoy no está abierta. Pídele a tu supervisor que la abra.
+          </p>
+        ) : null}
+      </Tarjeta>
+
+      <Tarjeta className="ficha__bloque" aria-labelledby="ficha-pagos">
+        <h2 id="ficha-pagos" className="mas__subtitulo">
+          Pagos de hoy
+        </h2>
+        {pagos.length === 0 ? (
+          <p className="pagina__apoyo">Todavía no has cobrado a este cliente hoy.</p>
+        ) : (
+          <ul className="ficha__lista">
+            {pagos.map((p) => (
+              <li key={p.id} className="ficha__fila">
+                <span>
+                  {horaCorta(p.creado_ms, org?.zona_horaria)} ·{' '}
+                  {p.metodo === 'efectivo' ? 'Efectivo' : 'Digital'}
+                </span>
+                <span className="cifra">{pesosTxt(p.monto)}</span>
+                <span className="ficha__estado">
+                  {p.estado === 'subido'
+                    ? 'Enviado'
+                    : p.estado === 'rechazado'
+                      ? 'Rechazado'
+                      : 'Sin enviar'}
+                  {p.estado_verificacion === 'por_verificar' ? ' · Por verificar' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Tarjeta>
+
+      <Tarjeta className="ficha__bloque" aria-labelledby="ficha-novedades">
+        <h2 id="ficha-novedades" className="mas__subtitulo">
+          Novedades
+        </h2>
+        {(novedades ?? []).length === 0 ? (
+          <p className="pagina__apoyo">Sin novedades registradas en este teléfono.</p>
+        ) : (
+          <ul className="ficha__lista">
+            {(novedades ?? []).map((n) => (
+              <li key={n.id} className="ficha__fila">
+                <span>
+                  {NOMBRE_NOVEDAD.get(n.tipo) ?? n.tipo}
+                  {n.fecha_promesa ? ` para el ${fechaCorta(n.fecha_promesa)}` : ''}
+                  {n.nota ? ` — ${n.nota}` : ''}
+                </span>
+                <span className="ficha__estado">
+                  {n.estado === 'subido'
+                    ? 'Enviada'
+                    : n.estado === 'rechazado'
+                      ? 'Rechazada'
+                      : 'Sin enviar'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Boton variante="secundario" icono="flag" onClick={() => setNovedad(true)}>
+          Registrar novedad
+        </Boton>
+      </Tarjeta>
+
+      {cobrando ? <HojaCobro fila={fila} onCerrar={() => setCobrando(false)} /> : null}
+      {novedad ? (
+        <HojaNovedad clienteId={c.id} nombre={nombre} onCerrar={() => setNovedad(false)} />
+      ) : null}
+    </>
+  );
+}

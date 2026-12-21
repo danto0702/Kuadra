@@ -5,3 +5,7 @@ export * from './InsigniaEstado';
 export * from './CampoTexto';
 export * from './CifraPesos';
 export * from './IndicadorConexion';
+export * from './TecladoNumerico';
+export * from './Hoja';
+export * from './IndicadorPendientes';
+export * from './Casilla';

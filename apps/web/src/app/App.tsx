@@ -1,26 +1,30 @@
 import { Route, Routes } from 'react-router';
 import { Shell } from './Shell';
+import { useApp } from './contexto';
 import { PaginaRuta } from '../pages/PaginaRuta';
 import { PaginaMas } from '../pages/PaginaMas';
 import { PaginaPendiente } from '../pages/PaginaPendiente';
 import { PaginaDisenio } from '../pages/PaginaDisenio';
+import { PaginaCobros } from '../pages/PaginaCobros';
+import { PaginaClientes } from '../pages/PaginaClientes';
+import { PaginaCliente } from '../pages/PaginaCliente';
+import { PaginaClienteNuevo } from '../pages/PaginaClienteNuevo';
+import { PaginaGastos } from '../pages/PaginaGastos';
+import { PantallaAcceso } from '../pages/PantallaAcceso';
+import { PantallaDesbloqueo } from '../pages/PantallaDesbloqueo';
+import { PantallaSelector } from '../pages/PantallaSelector';
 
 export function App() {
+  const { fase } = useApp();
+  if (fase === 'iniciando') return <p className="cargando-app">Cargando Kuadra…</p>;
+  if (fase === 'acceso') return <PantallaAcceso />;
+  if (fase === 'bloqueada') return <PantallaDesbloqueo />;
+  if (fase === 'elegir') return <PantallaSelector />;
   return (
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<PaginaRuta />} />
-        <Route
-          path="cobros"
-          element={
-            <PaginaPendiente
-              titulo="Cobros"
-              icono="money"
-              etapa={3}
-              frase="Aquí registrarás cada cobro en pocos toques, con o sin señal."
-            />
-          }
-        />
+        <Route path="cobros" element={<PaginaCobros />} />
         <Route
           path="caja"
           element={
@@ -33,17 +37,10 @@ export function App() {
           }
         />
         <Route path="mas" element={<PaginaMas />} />
-        <Route
-          path="clientes"
-          element={
-            <PaginaPendiente
-              titulo="Clientes"
-              icono="people"
-              etapa={3}
-              frase="Aquí verás la ficha de cada cliente, su historial y su saldo."
-            />
-          }
-        />
+        <Route path="clientes" element={<PaginaClientes />} />
+        <Route path="clientes/nuevo" element={<PaginaClienteNuevo />} />
+        <Route path="clientes/:id" element={<PaginaCliente />} />
+        <Route path="gastos" element={<PaginaGastos />} />
         <Route
           path="verificacion"
           element={

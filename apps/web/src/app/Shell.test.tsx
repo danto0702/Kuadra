@@ -1,16 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from './App';
-
-function montar(ruta = '/') {
-  return render(
-    <MemoryRouter initialEntries={[ruta]}>
-      <App />
-    </MemoryRouter>,
-  );
-}
+import { montarConSesion } from '../test/montar';
 
 function simularEscritorio(activo: boolean) {
   vi.stubGlobal('matchMedia', (consulta: string) => ({
@@ -26,8 +17,8 @@ afterEach(() => {
 });
 
 describe('Shell en móvil', () => {
-  it('muestra 4 destinos y marca la ruta actual', () => {
-    montar('/');
+  it('muestra 4 destinos y marca la ruta actual', async () => {
+    await montarConSesion('/');
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     const enlaces = within(nav).getAllByRole('link');
     expect(enlaces.map((e) => e.textContent)).toEqual(['Ruta', 'Cobros', 'Caja', 'Más']);
@@ -35,7 +26,7 @@ describe('Shell en móvil', () => {
   });
 
   it('navega a Caja y actualiza aria-current y el título', async () => {
-    montar('/');
+    await montarConSesion('/');
     await userEvent.click(screen.getByRole('link', { name: 'Caja' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Caja' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Caja' })).toHaveAttribute('aria-current', 'page');
@@ -43,33 +34,36 @@ describe('Shell en móvil', () => {
     expect(screen.getByText('Disponible en la etapa 5')).toBeInTheDocument();
   });
 
-  it('ofrece saltar al contenido', () => {
-    montar('/');
+  it('ofrece saltar al contenido', async () => {
+    await montarConSesion('/');
     expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveAttribute(
       'href',
       '#contenido',
     );
   });
 
-  it('la ruta muestra el banner ficticio y el botón Cobrar deshabilitado', () => {
-    montar('/');
+  it('la ruta muestra el aviso ficticio y botones Cobrar habilitados', async () => {
+    await montarConSesion('/');
     expect(screen.getByText('Datos de demostración ficticios')).toBeInTheDocument();
-    const botones = screen.getAllByRole('button', { name: /^Cobrar a/ });
-    expect(botones).toHaveLength(5);
-    botones.forEach((b) => expect(b).toBeDisabled());
+    const botones = await screen.findAllByRole('button', { name: /^Cobrar a/ });
+    expect(botones.length).toBeGreaterThan(0);
+    botones.forEach((b) => expect(b).toBeEnabled());
   });
 
-  it('Más enlaza a las secciones secundarias', () => {
-    montar('/mas');
+  it('Más enlaza a las secciones secundarias', async () => {
+    await montarConSesion('/mas');
     expect(screen.getByRole('link', { name: /Clientes/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Términos' })).toHaveAttribute('rel', 'noopener');
+    expect(
+      screen.getByRole('button', { name: 'Cerrar sesión y borrar datos de este teléfono' }),
+    ).toBeInTheDocument();
   });
 });
 
 describe('Shell en escritorio', () => {
-  it('muestra 8 destinos en la barra lateral', () => {
+  it('muestra 9 destinos en la barra lateral', async () => {
     simularEscritorio(true);
-    montar('/');
+    await montarConSesion('/');
     const nav = screen.getByRole('navigation', { name: 'Principal' });
     expect(
       within(nav)
@@ -80,6 +74,7 @@ describe('Shell en escritorio', () => {
       'Cobros',
       'Caja',
       'Clientes',
+      'Gastos',
       'Verificación',
       'Reportes',
       'Configuración',
@@ -90,7 +85,7 @@ describe('Shell en escritorio', () => {
 
 describe('Tema', () => {
   it('cambia a sol y se persiste', async () => {
-    montar('/mas');
+    await montarConSesion('/mas');
     await userEvent.click(screen.getByRole('radio', { name: /Sol/ }));
     expect(document.documentElement.dataset.tema).toBe('sol');
     expect(localStorage.getItem('kuadra.tema')).toBe('sol');

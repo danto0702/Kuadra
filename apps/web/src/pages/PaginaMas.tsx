@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
-import { Icono, Tarjeta } from '../ui';
+import { Boton, Hoja, Icono, Tarjeta } from '../ui';
 import { DESTINOS_SECUNDARIOS } from '../app/destinos';
 import { guardarTema, leerTema } from '../app/tema';
 import type { Tema } from '../app/tema';
 import { useEscritorio } from '../app/useEscritorio';
+import { useApp, usePendientes } from '../app/contexto';
+import { EntradaPin } from '../componentes/EntradaPin';
+import { soportaBiometria } from '../seguridad/biometria';
+import { ErrorPinIncorrecto } from '../seguridad/cripto';
 
 const LEGALES = [
   { href: 'https://pascalia.lat/terminos/', texto: 'Términos' },
@@ -16,15 +20,108 @@ const LEGALES = [
 export function PaginaMas() {
   const [tema, setTema] = useState<Tema>(leerTema);
   const escritorio = useEscritorio();
+  const { perfil, contexto, demo, sync, bloquear, cambiarRuta, cerrarYBorrar, acceso } = useApp();
+  const { pendientes } = usePendientes();
+  const [confirmar, setConfirmar] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [sincronizando, setSincronizando] = useState(false);
+  const [bioSoportada, setBioSoportada] = useState(false);
+  const [bioActiva, setBioActiva] = useState(false);
+  const [pidePin, setPidePin] = useState(false);
+  const [pin, setPin] = useState('');
+  const [errorPin, setErrorPin] = useState<string | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    void (async () => {
+      const s = await soportaBiometria();
+      const a = s ? await acceso.tieneBiometria() : false;
+      if (vivo) {
+        setBioSoportada(s);
+        setBioActiva(a);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [acceso]);
 
   function elegir(t: Tema) {
     setTema(t);
     guardarTema(t);
   }
 
+  async function activarBio(v: string) {
+    setErrorPin(null);
+    try {
+      const ok = await acceso.activarBiometria(v);
+      if (ok) {
+        setBioActiva(true);
+        setPidePin(false);
+        setAviso('Listo: ya puedes desbloquear con tu huella o rostro.');
+      } else {
+        setPidePin(false);
+        setAviso('Este teléfono no permite usar huella o rostro con Kuadra. Sigue usando tu PIN.');
+      }
+    } catch (err) {
+      setErrorPin(err instanceof ErrorPinIncorrecto ? 'PIN incorrecto.' : 'No pudimos activarlo.');
+    }
+    setPin('');
+  }
+
   return (
     <>
       <h1 className="pagina__titulo">Más</h1>
+
+      <Tarjeta className="mas__bloque" aria-labelledby="mas-cuenta">
+        <h2 id="mas-cuenta" className="mas__subtitulo">
+          Tu cuenta
+        </h2>
+        <p>
+          <strong>{perfil?.nombre}</strong> ({perfil?.usuario})
+        </p>
+        <p className="pagina__apoyo">
+          {contexto?.org_nombre} · {contexto?.ruta_nombre}
+        </p>
+        {demo ? (
+          <p className="pagina__apoyo">Estás en la demostración con datos ficticios.</p>
+        ) : null}
+        <div className="ficha__acciones">
+          <Boton
+            variante="secundario"
+            icono="sync"
+            cargando={sincronizando}
+            onClick={() => {
+              setSincronizando(true);
+              void sync
+                .sincronizar({ forzar: true, descargar: true })
+                .finally(() => setSincronizando(false));
+            }}
+          >
+            Sincronizar ahora
+          </Boton>
+          <Boton variante="secundario" icono="lock" onClick={bloquear}>
+            Bloquear ahora
+          </Boton>
+          <Boton
+            variante="secundario"
+            icono="route"
+            onClick={() => {
+              setAviso(null);
+              void cambiarRuta().catch((e: unknown) =>
+                setAviso(e instanceof Error ? e.message : null),
+              );
+            }}
+          >
+            Cambiar de ruta
+          </Boton>
+        </div>
+        {aviso ? (
+          <p className="pagina__apoyo" role="status">
+            {aviso}
+          </p>
+        ) : null}
+      </Tarjeta>
 
       {escritorio ? null : (
         <Tarjeta aria-labelledby="mas-secciones" className="mas__bloque">
@@ -73,6 +170,33 @@ export function PaginaMas() {
         </fieldset>
       </Tarjeta>
 
+      <Tarjeta className="mas__bloque" aria-labelledby="mas-seguridad">
+        <h2 id="mas-seguridad" className="mas__subtitulo">
+          Seguridad
+        </h2>
+        <p className="pagina__apoyo">
+          Kuadra se bloquea sola a los 5 minutos sin uso. Si te equivocas 5 veces con el PIN en este
+          teléfono, se borran los datos guardados aquí.
+        </p>
+        {bioSoportada ? (
+          bioActiva ? (
+            <Boton
+              variante="secundario"
+              onClick={() => void acceso.desactivarBiometria().then(() => setBioActiva(false))}
+            >
+              Quitar huella o rostro
+            </Boton>
+          ) : (
+            <Boton variante="secundario" onClick={() => setPidePin(true)}>
+              Activar huella o rostro
+            </Boton>
+          )
+        ) : null}
+        <Boton variante="peligro" onClick={() => setConfirmar(true)}>
+          Cerrar sesión y borrar datos de este teléfono
+        </Boton>
+      </Tarjeta>
+
       <footer className="legales">
         <ul className="legales__lista">
           {LEGALES.map((l) => (
@@ -84,6 +208,41 @@ export function PaginaMas() {
           ))}
         </ul>
       </footer>
+
+      {confirmar ? (
+        <Hoja titulo="¿Cerrar sesión y borrar datos?" onCerrar={() => setConfirmar(false)}>
+          <p>
+            Se borra todo lo guardado en este teléfono.
+            {pendientes > 0
+              ? ` Tienes ${pendientes} ${pendientes === 1 ? 'registro' : 'registros'} sin enviar que se perderían.`
+              : ' No tienes registros sin enviar.'}
+          </p>
+          <div className="hoja__acciones">
+            <Boton variante="peligro" onClick={() => void cerrarYBorrar()}>
+              Sí, cerrar y borrar
+            </Boton>
+            <Boton variante="secundario" onClick={() => setConfirmar(false)}>
+              Cancelar
+            </Boton>
+          </div>
+        </Hoja>
+      ) : null}
+
+      {pidePin ? (
+        <Hoja titulo="Confirma tu PIN" onCerrar={() => setPidePin(false)}>
+          <EntradaPin
+            valor={pin}
+            onCambio={setPin}
+            onCompleto={(v) => void activarBio(v)}
+            etiqueta="Tu PIN actual"
+          />
+          {errorPin ? (
+            <p className="campo__error" role="alert">
+              {errorPin}
+            </p>
+          ) : null}
+        </Hoja>
+      ) : null}
     </>
   );
 }

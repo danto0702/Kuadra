@@ -2,7 +2,7 @@
 
 Kuadra es un SaaS de seguimiento a cobranzas (créditos y ventas a crédito) para cobradores y organizaciones. Es una PWA que funciona primero en el celular (Android e iOS) y también en computador, pensada para trabajar sin conexión.
 
-Estado: **etapa 0** (monorepo, PWA base, sistema de diseño y shell). La pantalla de Ruta usa datos de demostración ficticios; el cobro real llega en la etapa 3. Plan completo en [`docs/PLAN.md`](docs/PLAN.md) y diseño en [`docs/DISENO.md`](docs/DISENO.md).
+Estado: **etapas 0 a 3 listas** (la etapa 3, app del cobrador offline, está lista y pendiente de prueba con el servidor real). Plan completo en [`docs/PLAN.md`](docs/PLAN.md) y diseño en [`docs/DISENO.md`](docs/DISENO.md).
 
 ## Estructura
 
@@ -10,6 +10,17 @@ Estado: **etapa 0** (monorepo, PWA base, sistema de diseño y shell). La pantall
 - `packages/dominio` (`@kuadra/dominio`): lógica pura compartida (dinero en pesos enteros, UUID v7).
 - `supabase/`: migraciones y políticas (llegan en la etapa 1).
 - `docs/`: plan, diseño, especificación y capturas.
+
+## App del cobrador (etapa 3)
+
+La app (`apps/web`) trabaja primero en el teléfono y sincroniza después:
+
+- **Datos** (`src/datos`): Dexie (IndexedDB) con clientes, créditos, cuotas, cobros, gastos, novedades y una cola de salida (`outbox`) idempotente que se escribe en la misma transacción que el efecto local. El sincronizador sube la cola en orden (reintento exponencial ante red o 5xx, rechazo definitivo ante 4xx) y vuelve a descargar la ruta. El saldo mostrado es provisional y usa el mismo FIFO de `@kuadra/dominio`. La subida de fotos (fase 2) está pendiente.
+- **Servidor**: la interfaz `ApiKuadra` tiene dos implementaciones, `ApiSupabase` (schema `kuadra`, contrato en [`docs/CONTRATO_API.md`](docs/CONTRATO_API.md)) y `ApiSimulada` (memoria, datos ficticios). Los valores por defecto del proyecto Supabase están en `src/datos/apiSupabase.ts` y se pueden cambiar con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
+- **Seguridad** (`src/seguridad`): acceso con usuario y PIN de 6 dígitos contra `kuadra-acceso`; la sesión se guarda cifrada (AES-GCM, llave PBKDF2-SHA256 de 310.000 iteraciones derivada del PIN) y se desbloquea sin conexión. Huella o rostro opcionales con WebAuthn PRF. Bloqueo a los 5 minutos de inactividad y borrado de datos locales tras 5 PIN fallidos, o si el servidor revoca la sesión.
+- **Modo demostración**: abre `/?demo=1` (o toca "Probar con datos de demostración" en el acceso). Usuario `demo`, PIN `123456`, base local propia y datos ficticios marcados; nada toca el servidor real.
+
+Las pruebas de extremo a extremo (`apps/web/e2e`) recorren una jornada completa en modo avión con `ApiSimulada`. Las capturas de la etapa 3 están en `docs/capturas/etapa3-*.png`.
 
 ## Requisitos
 

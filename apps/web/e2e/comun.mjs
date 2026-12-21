@@ -44,3 +44,32 @@ export function abrirNavegador() {
     args: ['--no-sandbox'],
   });
 }
+
+/** Pantalla de acceso -> usuario `demo` + PIN con el teclado propio -> ruta. */
+export async function entrarConDemo(pagina) {
+  await pagina.getByLabel('Usuario').fill('demo');
+  for (const d of '123456') {
+    await pagina.getByRole('button', { name: d, exact: true }).click();
+  }
+  await pagina.getByRole('checkbox', { name: /Acepto los/ }).check();
+  await pagina.getByRole('checkbox', { name: /mayor de 18/ }).check();
+  await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await pagina.locator('ul.ruta > li').first().waitFor({ timeout: 15000 });
+}
+
+export async function tecleaPin(pagina, pin) {
+  for (const d of pin) {
+    await pagina.getByRole('button', { name: d, exact: true }).click();
+  }
+}
+
+/** Abre la app en modo demostración y espera a que el service worker controle la página. */
+export async function abrirDemo(contexto) {
+  const pagina = await contexto.newPage();
+  await pagina.goto(`${URL_BASE}/?demo=1`);
+  await pagina.evaluate(() => navigator.serviceWorker.ready);
+  await pagina.reload();
+  await pagina.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await pagina.getByRole('heading', { name: 'Entra a tu ruta' }).waitFor();
+  return pagina;
+}

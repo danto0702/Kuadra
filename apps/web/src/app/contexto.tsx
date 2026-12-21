@@ -1,0 +1,401 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { ReactNode } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ErrorApi } from '../datos/api';
+import { PIN_DEMO, USUARIO_DEMO } from '../datos/demo';
+import type { KuadraDB } from '../datos/db';
+import { reemplazarEstado, Sincronizador } from '../datos/sync';
+import type {
+  ContextoActivo,
+  ContextoOrg,
+  OrgConfig,
+  Organizacion,
+  RutaResumen,
+} from '../datos/tipos';
+import type { Entorno as EntornoDatos } from '../datos/operaciones';
+import { ErrorDatosBorrados, ServicioAcceso, VERSION_TERMINOS } from '../seguridad/acceso';
+import { desactivarDemo } from './entorno';
+import type { Entorno } from './entorno';
+
+export type Fase = 'iniciando' | 'acceso' | 'bloqueada' | 'elegir' | 'lista';
+
+export const INACTIVIDAD_MS = 5 * 60_000;
+
+export interface PerfilApp {
+  id: string;
+  usuario: string;
+  nombre: string;
+}
+
+interface ValorApp {
+  fase: Fase;
+  db: KuadraDB;
+  api: Entorno['api'];
+  demo: boolean;
+  acceso: ServicioAcceso;
+  sync: Sincronizador;
+  /** Entorno para las operaciones de datos (cobros, gastos...). */
+  entorno: EntornoDatos;
+  perfil: PerfilApp | null;
+  contexto: ContextoActivo | null;
+  opciones: ContextoOrg[];
+  /** Mensaje para la pantalla de acceso (p. ej. "se borraron los datos"). */
+  aviso: string | null;
+  iniciarSesion(usuario: string, pin: string, aceptoTerminos: boolean): Promise<void>;
+  entrarDemo(): Promise<void>;
+  desbloquear(pin: string): Promise<void>;
+  desbloquearConBiometria(): Promise<boolean>;
+  elegir(org: ContextoOrg, ruta: RutaResumen): Promise<void>;
+  recargarOpciones(): Promise<void>;
+  cambiarRuta(): Promise<void>;
+  bloquear(): void;
+  /** Cancela el cambio de ruta y vuelve a la ruta actual. */
+  volver(): void;
+  cerrarYBorrar(): Promise<void>;
+}
+
+const Contexto = createContext<ValorApp | null>(null);
+
+export function useApp(): ValorApp {
+  const v = useContext(Contexto);
+  if (!v) throw new Error('useApp debe usarse dentro de <ProveedorApp>');
+  return v;
+}
+
+/** Texto amable para un error de acceso (usuario + PIN). */
+export function mensajeAcceso(err: unknown): string {
+  if (err instanceof ErrorApi) {
+    if (err.estado === 0) return 'Sin conexión. Para entrar por primera vez necesitas internet.';
+    if (err.estado === 423) {
+      const hasta = (err.detalle as { hasta?: string } | undefined)?.hasta;
+      if (hasta) {
+        const hora = new Intl.DateTimeFormat('es-CO', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }).format(new Date(hasta));
+        return `Demasiados intentos. Vuelve a intentarlo a las ${hora}.`;
+      }
+      return 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.';
+    }
+    if (err.estado === 429)
+      return 'Hay demasiados intentos desde esta conexión. Espera unos minutos.';
+    if (err.estado === 401) return 'Usuario o PIN incorrecto.';
+    return 'No pudimos iniciar sesión. Inténtalo de nuevo en un momento.';
+  }
+  return err instanceof Error ? err.message : 'Algo salió mal. Inténtalo de nuevo.';
+}
+
+const TABLAS_DE_RUTA = [
+  'clientes',
+  'creditos',
+  'cuotas',
+  'plantillas',
+  'pagos',
+  'gastos',
+  'novedades',
+  'outbox',
+] as const;
+
+export function ProveedorApp({
+  entorno: base,
+  inactividadMs = INACTIVIDAD_MS,
+  children,
+}: {
+  entorno: Entorno;
+  inactividadMs?: number;
+  children: ReactNode;
+}) {
+  const { db, api, demo } = base;
+  const acceso = useMemo(() => new ServicioAcceso(db, api), [db, api]);
+  const [fase, setFase] = useState<Fase>('iniciando');
+  const [perfil, setPerfil] = useState<PerfilApp | null>(null);
+  const [contexto, setContexto] = useState<ContextoActivo | null>(null);
+  const [opciones, setOpciones] = useState<ContextoOrg[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const invalidarRef = useRef<() => void>(() => undefined);
+  const sync = useMemo(
+    () =>
+      new Sincronizador({
+        db,
+        api,
+        alSesionInvalida: () => invalidarRef.current(),
+        inicioSesion: () => acceso.inicioSesion(),
+      }),
+    [db, api, acceso],
+  );
+
+  const entorno = useMemo<EntornoDatos>(() => ({ db }), [db]);
+
+  const borrarYVolver = useCallback(
+    async (mensaje: string | null) => {
+      await acceso.borrarTodo();
+      setContexto(null);
+      setPerfil(null);
+      setOpciones([]);
+      setAviso(mensaje);
+      setFase('acceso');
+    },
+    [acceso],
+  );
+
+  useEffect(() => {
+    invalidarRef.current = () => {
+      void borrarYVolver(
+        'Tu sesión se cerró desde el panel o ya no es válida. Por seguridad borramos los datos de este teléfono. Ingresa de nuevo con conexión.',
+      );
+    };
+  }, [borrarYVolver]);
+
+  const cargarOpciones = useCallback(async () => {
+    try {
+      const lista = await api.mis_contextos();
+      setOpciones(lista);
+      return lista;
+    } catch (err) {
+      if (err instanceof ErrorApi && err.noAutorizado) {
+        const t = await api.refrescarSesion().catch(() => null);
+        if (!t) {
+          invalidarRef.current();
+          return [];
+        }
+        const lista = await api.mis_contextos();
+        setOpciones(lista);
+        return lista;
+      }
+      throw err;
+    }
+  }, [api]);
+
+  const elegir = useCallback(
+    async (org: ContextoOrg, ruta: RutaResumen) => {
+      const reg = await acceso.registro();
+      if (!reg) throw new Error('Tu sesión ya no está disponible. Ingresa de nuevo.');
+      const nuevo: ContextoActivo = {
+        org_id: org.org_id,
+        org_nombre: org.org_nombre,
+        ruta_id: ruta.id,
+        ruta_nombre: ruta.nombre,
+        rol: org.rol,
+        perfil_id: reg.perfil_id,
+      };
+      let datos;
+      try {
+        datos = await api.descargar_ruta(ruta.id);
+      } catch (err) {
+        if (err instanceof ErrorApi && err.estado === 0) {
+          throw new Error(
+            'Sin conexión: para descargar tu ruta por primera vez necesitas internet.',
+          );
+        }
+        throw new Error('No pudimos descargar tu ruta. Inténtalo de nuevo.');
+      }
+      await db.transaction('rw', db.tables, async () => {
+        await Promise.all(TABLAS_DE_RUTA.map((t) => db[t].clear()));
+        await db.guardarMeta('contexto', nuevo);
+      });
+      await reemplazarEstado(db, datos);
+      setContexto(nuevo);
+      setFase('lista');
+    },
+    [acceso, api, db],
+  );
+
+  /** Tras entrar o desbloquear: ruta guardada, o elegir (automático si solo hay una). */
+  const entrarAlContexto = useCallback(
+    async (reg: { perfil_id: string; usuario: string; nombre: string }) => {
+      setPerfil({ id: reg.perfil_id, usuario: reg.usuario, nombre: reg.nombre });
+      const guardado = await db.leerMeta<ContextoActivo>('contexto');
+      if (guardado && guardado.perfil_id === reg.perfil_id) {
+        setContexto(guardado);
+        setFase('lista');
+        return;
+      }
+      setFase('elegir');
+      try {
+        const lista = await cargarOpciones();
+        const rutas = lista.flatMap((o) => o.rutas.map((r) => ({ o, r })));
+        if (rutas.length === 1 && rutas[0]) await elegir(rutas[0].o, rutas[0].r);
+      } catch {
+        // La pantalla de selección muestra el aviso y permite reintentar.
+      }
+    },
+    [db, cargarOpciones, elegir],
+  );
+
+  // Arranque: ¿hay una sesión guardada en este teléfono?
+  useEffect(() => {
+    let vivo = true;
+    void acceso.registro().then((reg) => {
+      if (!vivo) return;
+      if (reg) {
+        setPerfil({ id: reg.perfil_id, usuario: reg.usuario, nombre: reg.nombre });
+        setFase('bloqueada');
+      } else setFase('acceso');
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [acceso]);
+
+  const iniciarSesion = useCallback(
+    async (usuario: string, pin: string, aceptoTerminos: boolean) => {
+      const reg = await acceso.iniciarSesion(
+        usuario,
+        pin,
+        aceptoTerminos
+          ? { terminos_en: new Date().toISOString(), mayor_de_18: true, version: VERSION_TERMINOS }
+          : undefined,
+      );
+      setAviso(null);
+      await entrarAlContexto(reg);
+    },
+    [acceso, entrarAlContexto],
+  );
+
+  const entrarDemo = useCallback(
+    () => iniciarSesion(USUARIO_DEMO, PIN_DEMO, false),
+    [iniciarSesion],
+  );
+
+  const desbloquear = useCallback(
+    async (pin: string) => {
+      try {
+        const reg = await acceso.desbloquear(pin);
+        await entrarAlContexto(reg);
+      } catch (err) {
+        if (err instanceof ErrorDatosBorrados) {
+          await borrarYVolver(err.message);
+          return;
+        }
+        if (err instanceof ErrorApi && err.noAutorizado) {
+          invalidarRef.current();
+          return;
+        }
+        throw err;
+      }
+    },
+    [acceso, entrarAlContexto, borrarYVolver],
+  );
+
+  const desbloquearConBiometria = useCallback(async () => {
+    const reg = await acceso.desbloquearConBiometria();
+    if (!reg) return false;
+    await entrarAlContexto(reg);
+    return true;
+  }, [acceso, entrarAlContexto]);
+
+  const bloquear = useCallback(() => {
+    acceso.bloquear();
+    setFase((f) => (f === 'lista' || f === 'elegir' ? 'bloqueada' : f));
+  }, [acceso]);
+
+  const cerrarYBorrar = useCallback(async () => {
+    desactivarDemo();
+    await acceso.cerrarEnServidor();
+    await borrarYVolver(null);
+  }, [acceso, borrarYVolver]);
+
+  const cambiarRuta = useCallback(async () => {
+    const pendientes = await db.outbox.where('estado').equals('pendiente').count();
+    if (pendientes > 0) {
+      throw new Error(
+        'Tienes registros sin enviar. Conéctate para sincronizarlos antes de cambiar de ruta.',
+      );
+    }
+    setFase('elegir');
+    await cargarOpciones().catch(() => undefined);
+  }, [db, cargarOpciones]);
+
+  // Sincronización automática mientras la app está en uso.
+  useEffect(() => {
+    if (fase !== 'lista') return;
+    const detener = sync.iniciarAutomatico();
+    void sync.sincronizar({ descargar: true });
+    return detener;
+  }, [fase, sync]);
+
+  // Bloqueo por inactividad (5 min).
+  useEffect(() => {
+    if (fase !== 'lista') return;
+    let ultima = Date.now();
+    const marcar = () => {
+      ultima = Date.now();
+    };
+    const revisar = () => {
+      if (Date.now() - ultima >= inactividadMs) bloquear();
+    };
+    const eventos = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const;
+    eventos.forEach((e) => window.addEventListener(e, marcar, { passive: true }));
+    const cada = window.setInterval(revisar, Math.min(10_000, Math.max(50, inactividadMs / 4)));
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') revisar();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      eventos.forEach((e) => window.removeEventListener(e, marcar));
+      window.clearInterval(cada);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [fase, inactividadMs, bloquear]);
+
+  const valor: ValorApp = {
+    fase,
+    db,
+    api,
+    demo,
+    acceso,
+    sync,
+    entorno,
+    perfil,
+    contexto,
+    opciones,
+    aviso,
+    iniciarSesion,
+    entrarDemo,
+    desbloquear,
+    desbloquearConBiometria,
+    elegir,
+    recargarOpciones: async () => {
+      await cargarOpciones();
+    },
+    cambiarRuta,
+    bloquear,
+    volver: () => {
+      if (contexto) setFase('lista');
+    },
+    cerrarYBorrar,
+  };
+  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+}
+
+// ------------------------------------------------------------- lecturas vivas
+export function useOrg(): Organizacion | undefined {
+  const { db } = useApp();
+  return useLiveQuery(() => db.leerMeta<Organizacion>('org'), [db]);
+}
+
+export function useConfig(): OrgConfig {
+  return useOrg()?.config ?? {};
+}
+
+export function usePendientes(): { pendientes: number; rechazados: number } {
+  const { db } = useApp();
+  const r = useLiveQuery(async () => {
+    const [pendientes, rechazados] = await Promise.all([
+      db.outbox.where('estado').equals('pendiente').count(),
+      db.outbox.where('estado').equals('rechazado').count(),
+    ]);
+    return { pendientes, rechazados };
+  }, [db]);
+  return r ?? { pendientes: 0, rechazados: 0 };
+}

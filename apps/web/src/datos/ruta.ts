@@ -1,0 +1,143 @@
+import { diasMora } from '@kuadra/dominio';
+import { coincide, textoBusqueda } from './busqueda';
+import { cuotasConPendientes, pagoVigente, saldoDe } from './saldo';
+import type { CuotaVista } from './saldo';
+import type { ClienteLocal, Credito, Cuota, PagoLocal } from './tipos';
+
+export type EstadoFila = 'cobrado' | 'por-verificar' | 'mora' | 'parcial' | null;
+
+export interface FilaRuta {
+  cliente: ClienteLocal;
+  credito: Credito | null;
+  /** Cuotas del crédito principal (con saldo provisional). */
+  cuotas: CuotaVista[];
+  saldoTotal: number;
+  cuotaACobrar: CuotaVista | null;
+  /** Monto preseleccionado al cobrar: saldo de la cuota vencida más antigua (o la del día). */
+  montoSugerido: number;
+  /** Hay saldo de una cuota que venció o vence hoy. */
+  porCobrarHoy: boolean;
+  /** Saldo exigible hoy (cuotas con vencimiento ≤ hoy). */
+  exigibleHoy: number;
+  diasMora: number;
+  cobradoHoy: number;
+  pagosHoy: PagoLocal[];
+  estado: EstadoFila;
+  /** Texto en el que busca la búsqueda instantánea. */
+  texto: string;
+}
+
+export interface ResumenRuta {
+  cobrado: number;
+  esperado: number;
+  porCobrar: number;
+}
+
+export interface EntradaRuta {
+  clientes: readonly ClienteLocal[];
+  creditos: readonly Credito[];
+  cuotas: readonly Cuota[];
+  pagos: readonly PagoLocal[];
+  hoy: string;
+  sesionCajaId: string | null;
+  diasGracia?: number;
+}
+
+export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: ResumenRuta } {
+  const porCredito = cuotasConPendientes(e.cuotas, e.pagos);
+  const creditosDe = new Map<string, Credito[]>();
+  for (const c of e.creditos) {
+    const l = creditosDe.get(c.cliente_id);
+    if (l) l.push(c);
+    else creditosDe.set(c.cliente_id, [c]);
+  }
+  const pagosDe = new Map<string, PagoLocal[]>();
+  for (const p of e.pagos) {
+    if (e.sesionCajaId && p.sesion_caja_id !== e.sesionCajaId) continue;
+    const l = pagosDe.get(p.cliente_id);
+    if (l) l.push(p);
+    else pagosDe.set(p.cliente_id, [p]);
+  }
+
+  let cobradoTotal = 0;
+  let exigibleTotal = 0;
+  const filas: FilaRuta[] = e.clientes.map((cliente) => {
+    const creditos = creditosDe.get(cliente.id) ?? [];
+    let principal: Credito | null = null;
+    let cuotasPrincipal: CuotaVista[] = [];
+    let masAntigua: string | null = null;
+    let saldoTotal = 0;
+    let exigible = 0;
+    for (const cr of creditos) {
+      const cuotas = porCredito.get(cr.id) ?? [];
+      saldoTotal += saldoDe(cuotas);
+      for (const c of cuotas) if (c.saldo > 0 && c.vencimiento <= e.hoy) exigible += c.saldo;
+      const abierta = cuotas
+        .filter((c) => c.saldo > 0)
+        .map((c) => c.vencimiento)
+        .sort()[0];
+      if (abierta && (masAntigua === null || abierta < masAntigua)) {
+        masAntigua = abierta;
+        principal = cr;
+        cuotasPrincipal = cuotas;
+      }
+    }
+    const abiertas = cuotasPrincipal
+      .filter((c) => c.saldo > 0)
+      .sort((a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero);
+    const cuotaACobrar = abiertas[0] ?? null;
+    const porCobrarHoy = cuotaACobrar !== null && cuotaACobrar.vencimiento <= e.hoy;
+    const gracia = principal?.condiciones?.dias_gracia ?? e.diasGracia ?? 0;
+    const mora = diasMora(cuotasPrincipal, e.hoy, gracia);
+    const pagosHoy = (pagosDe.get(cliente.id) ?? []).filter(pagoVigente);
+    const cobradoHoy = pagosHoy.reduce((s, p) => s + p.monto, 0);
+    cobradoTotal += cobradoHoy;
+    exigibleTotal += exigible;
+
+    let estado: EstadoFila = null;
+    if (pagosHoy.length > 0) {
+      if (porCobrarHoy) estado = 'parcial';
+      else if (pagosHoy.some((p) => p.estado_verificacion === 'por_verificar')) {
+        estado = 'por-verificar';
+      } else estado = 'cobrado';
+    } else if (mora > 0) estado = 'mora';
+
+    return {
+      cliente,
+      credito: principal,
+      cuotas: cuotasPrincipal,
+      saldoTotal,
+      cuotaACobrar,
+      montoSugerido: cuotaACobrar?.saldo ?? 0,
+      porCobrarHoy,
+      exigibleHoy: exigible,
+      diasMora: mora,
+      cobradoHoy,
+      pagosHoy,
+      estado,
+      texto: textoBusqueda(cliente),
+    };
+  });
+
+  // Por cobrar hoy primero (más mora arriba), luego el resto por nombre del negocio.
+  filas.sort((a, b) => {
+    if (a.porCobrarHoy !== b.porCobrarHoy) return a.porCobrarHoy ? -1 : 1;
+    if (a.diasMora !== b.diasMora) return b.diasMora - a.diasMora;
+    const na = a.cliente.apodo_n || a.cliente.nombre_n;
+    const nb = b.cliente.apodo_n || b.cliente.nombre_n;
+    return na.localeCompare(nb, 'es');
+  });
+
+  return {
+    filas,
+    resumen: {
+      cobrado: cobradoTotal,
+      esperado: exigibleTotal + cobradoTotal,
+      porCobrar: filas.filter((f) => f.porCobrarHoy).length,
+    },
+  };
+}
+
+export function filtrarFilas(filas: readonly FilaRuta[], consulta: string): FilaRuta[] {
+  return filas.filter((f) => coincide(f.texto, consulta));
+}

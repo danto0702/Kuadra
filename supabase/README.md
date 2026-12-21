@@ -2,7 +2,7 @@
 
 Migraciones SQL, políticas RLS y funciones de base de datos de Kuadra de PascalIA.
 
-Estado: **etapas 1 y 2B** (migraciones 1-4 desplegadas; 5-9 son el motor de créditos en servidor; ver `docs/PLAN.md`). Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
+Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; ver `docs/PLAN.md`). Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
 
 ## Convenciones
 
@@ -13,17 +13,18 @@ Estado: **etapas 1 y 2B** (migraciones 1-4 desplegadas; 5-9 son el motor de cré
 
 ## Migraciones (en orden)
 
-| Archivo                                        | Contenido                                                                                                                                                                                            |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261220000100_kuadra_base.sql`               | Schema, enums, tablas, FKs compuestas `(org_id, id)`, índices, índice único anti-duplicados de referencias, vista `saldos_cuota`.                                                                    |
-| `20261220000200_kuadra_seguridad.sql`          | Helpers `SECURITY DEFINER`, RLS (`ENABLE` + `FORCE`) y políticas por rol, grants, funciones `anular_pago`, `verificar_pago`, `cerrar_sesion_caja`, `resolver_gasto`, `revocar_soporte`.              |
-| `20261220000300_kuadra_inmutabilidad.sql`      | Triggers: sin `DELETE`/`TRUNCATE`, sesión cerrada congelada, columnas inmutables, transiciones de estado, `synced_at` fijado por el servidor, tope de gasto.                                         |
-| `20261220000400_kuadra_auditoria.sql`          | Cadena de hashes por organización, triggers de registro, `verificar_cadena_auditoria(org)`.                                                                                                          |
-| `20261220000500_kuadra_enum_compensacion.sql`  | Agrega `compensacion` a `metodo_pago` (en su propia migración: un valor nuevo de enum no se usa en la misma transacción).                                                                            |
-| `20261220000510_kuadra_pagos_compensacion.sql` | CHECK de `pagos` que aceptan `compensacion` (origen `oficina`, `no_aplica`, sin cuenta, sesión ni referencia), política `pagos_ins` que impide insertarla por la API, y trigger que impide anularla. |
-| `20261220000520_kuadra_asignacion.sql`         | Asignación FIFO autoritativa (`asignar_pago`, trigger `zzz_pagos_asignar`), `reaplicar_sobrantes`, estado `pagado`/`activo`, registro `pagos_asignados`, vista `pagos_saldo_a_favor`, índices.       |
-| `20261220000530_kuadra_creditos_funciones.sql` | `crear_credito` y `renovar_credito`.                                                                                                                                                                 |
-| `20261220000540_kuadra_saldos_credito.sql`     | Vista `saldos_credito` (saldo, mora y aging).                                                                                                                                                        |
+| Archivo                                        | Contenido                                                                                                                                                                                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261220000100_kuadra_base.sql`               | Schema, enums, tablas, FKs compuestas `(org_id, id)`, índices, índice único anti-duplicados de referencias, vista `saldos_cuota`.                                                                                                              |
+| `20261220000200_kuadra_seguridad.sql`          | Helpers `SECURITY DEFINER`, RLS (`ENABLE` + `FORCE`) y políticas por rol, grants, funciones `anular_pago`, `verificar_pago`, `cerrar_sesion_caja`, `resolver_gasto`, `revocar_soporte`.                                                        |
+| `20261220000300_kuadra_inmutabilidad.sql`      | Triggers: sin `DELETE`/`TRUNCATE`, sesión cerrada congelada, columnas inmutables, transiciones de estado, `synced_at` fijado por el servidor, tope de gasto.                                                                                   |
+| `20261220000400_kuadra_auditoria.sql`          | Cadena de hashes por organización, triggers de registro, `verificar_cadena_auditoria(org)`.                                                                                                                                                    |
+| `20261220000500_kuadra_enum_compensacion.sql`  | Agrega `compensacion` a `metodo_pago` (en su propia migración: un valor nuevo de enum no se usa en la misma transacción).                                                                                                                      |
+| `20261220000510_kuadra_pagos_compensacion.sql` | CHECK de `pagos` que aceptan `compensacion` (origen `oficina`, `no_aplica`, sin cuenta, sesión ni referencia), política `pagos_ins` que impide insertarla por la API, y trigger que impide anularla.                                           |
+| `20261220000520_kuadra_asignacion.sql`         | Asignación FIFO autoritativa (`asignar_pago`, trigger `zzz_pagos_asignar`), `reaplicar_sobrantes`, estado `pagado`/`activo`, registro `pagos_asignados`, vista `pagos_saldo_a_favor`, índices.                                                 |
+| `20261220000530_kuadra_creditos_funciones.sql` | `crear_credito` y `renovar_credito`.                                                                                                                                                                                                           |
+| `20261220000540_kuadra_saldos_credito.sql`     | Vista `saldos_credito` (saldo, mora y aging).                                                                                                                                                                                                  |
+| `20261220000600_kuadra_acceso_y_ruta.sql`      | Etapa 3A: `crear_organizacion`, `mis_contextos`, `descargar_ruta`, tabla `intentos_acceso`, `acceso_preparar` y `acceso_registrar`; columnas `organizaciones.creada_por`, `perfiles.bloqueos_consecutivos` y `perfiles.sesiones_revocadas_en`. |
 
 ## Modelo
 
@@ -97,6 +98,60 @@ Un `AFTER INSERT` en `pagos` llama a `kuadra.asignar_pago(pago_id)`: bloquea las
 
 `EXECUTE` para `authenticated`: `crear_credito`, `renovar_credito`, `reaplicar_sobrantes`. Internas (revocadas de `public`/`anon`/`authenticated`): `asignar_pago`, `crear_credito_interno`, `credito_coincide`, `reaplicar_sobrantes_interno`, `recalcular_estado_credito` y las funciones de trigger. Vistas con `SELECT` para `authenticated` (la RLS de las tablas base filtra por ruta).
 
+## Acceso, contextos y descarga de ruta (etapa 3A)
+
+Contrato con la app: `docs/CONTRATO_API.md`.
+
+- `kuadra.crear_organizacion(p_nombre, p_usuario, p_nombre_persona) returns uuid` (`SECURITY DEFINER`, `authenticated`): crea organización, perfil (si no existe; si existe se ignora `p_usuario`) y membresía `admin`, y audita (`crear_organizacion`). Máximo **5 organizaciones creadas por usuario** (`organizaciones.creada_por`, error `54000`).
+- `kuadra.mis_contextos() returns jsonb` y `kuadra.descargar_ruta(p_ruta_id) returns jsonb` son `SECURITY INVOKER`: la RLS decide qué ve cada rol. `descargar_ruta` hace una consulta con `jsonb_agg` por colección (clientes, créditos activos con `saldos_credito`, cuotas con saldo de `saldos_cuota`, plantillas activas, pagos de la sesión abierta) y falla con `42501` ("Ruta no disponible") si la ruta no es visible para quien llama. `sesion_abierta` es `null` si no hay sesión abierta.
+- `kuadra.intentos_acceso` (`ip_hash`, `usuario_normalizado`, `exito`, `creado_en`): RLS forzada sin políticas, solo `service_role`. No guarda IP en claro ni PIN. No se purga automáticamente; conviene un job de retención (p. ej. 30 días).
+- `kuadra.acceso_preparar(p_usuario, p_ip_hash) → (perfil_id, bloqueado_hasta, limitado_ip)`: `limitado_ip` si hay más de 30 fallos de esa IP en 10 minutos. `kuadra.acceso_registrar(p_usuario, p_ip_hash, p_exito)`: registra el intento y actualiza el perfil. 5 fallos seguidos bloquean 15 minutos; cada bloqueo consecutivo duplica la duración (15, 30, 60 min…) hasta 24 h; un éxito reinicia contador y escalada; un intento durante el bloqueo se registra pero no lo extiende. Ambas solo para `service_role`.
+- `perfiles.sesiones_revocadas_en` es legible por `authenticated` (la app lo compara para borrar datos locales) y solo lo escribe el servidor.
+
+## Edge Functions (etapa 3A)
+
+Código en `supabase/functions/`. Cada función es autocontenida; la lógica sin APIs de Deno vive en `logica.ts` (inyecta dependencias) y `_compartido/`, y se prueba con `npm run test:funciones` (vitest, sin Deno; forma parte de `npm run check`).
+
+| Función           | `verify_jwt` | Archivos que se despliegan                                                  |
+| ----------------- | ------------ | --------------------------------------------------------------------------- |
+| `kuadra-acceso`   | `false`      | `index.ts`, `logica.ts`, `../_compartido/{cors,derivar,http,validacion}.ts` |
+| `kuadra-usuarios` | `true`       | `index.ts`, `logica.ts`, `../_compartido/{cors,derivar,http,validacion}.ts` |
+
+Los `*.test.ts`, `vitest.config.ts` y `tsconfig.json` no se despliegan. Las rutas relativas `../_compartido/` deben conservarse al desplegar.
+
+### Despliegue
+
+```bash
+supabase functions deploy kuadra-acceso --no-verify-jwt --project-ref <ref>
+supabase functions deploy kuadra-usuarios --project-ref <ref>
+```
+
+Con el editor del panel (que no sigue importaciones relativas) hay que copiar cada archivo de `_compartido/` junto a la función y ajustar las rutas.
+
+### Secretos
+
+| Variable                                                         | Origen                                                                                 | Uso                                                                                                                                                                                                    |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `KUADRA_PIN_PEPPER`                                              | Se define (`supabase secrets set KUADRA_PIN_PEPPER=<aleatorio de 32+ bytes>`)          | Pepper del HMAC de la contraseña y del hash de IP. **No rotar** sin plan: invalida todas las contraseñas derivadas (PIN).                                                                              |
+| `KUADRA_ORIGENES`                                                | Se define (lista separada por comas, p. ej. `https://app.kuadra.co,https://localhost`) | Orígenes CORS permitidos. Sin valor: solo `http://localhost:5173` y `http://localhost:4173`. Peticiones sin cabecera `Origin` (apps nativas, servidor) siempre pasan; con un `Origin` no listado, 403. |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | La plataforma                                                                          | Clientes de Supabase.                                                                                                                                                                                  |
+
+### Flujo de acceso
+
+1. La app envía `{usuario, pin}` a `kuadra-acceso`. Se valida el formato (usuario `^[a-z0-9._-]{3,32}$`, PIN de 6 dígitos) y se calcula `ip_hash = SHA-256(ip + KUADRA_PIN_PEPPER)` (`cf-connecting-ip`, luego primera entrada de `x-forwarded-for`).
+2. `acceso_preparar` (con `service_role`): IP limitada → 429; perfil bloqueado → 423 con `hasta`.
+3. Si el perfil no existe, se hace un intento equivalente contra Auth con un id falso, se registra el fallo y se responde el mismo 401 (`credenciales`).
+4. Si existe, contraseña = `base64url(HMAC-SHA256(pepper, perfil_id + ":" + pin))` y `signInWithPassword` con `u-<perfil_id>@usuarios.kuadra.pascalia.lat` mediante un cliente anon. Error de Auth 5xx/red → 503 sin contar fallo.
+5. Se registra el resultado (`acceso_registrar`); si ese fallo provoca el bloqueo se responde 423, si no 401. En éxito: `{access_token, refresh_token, expires_at (epoch en segundos), perfil}`. La app refresca después con el cliente normal de Supabase.
+
+`kuadra-usuarios` (JWT del admin, validado además con `auth.getUser`):
+
+- `crear`: exige que quien llama sea admin activo de `org_id`. Si el usuario no existe, crea el usuario de Auth (se crea con correo temporal y luego se fija el correo sintético definitivo porque el correo depende del id que asigna Auth; `email_confirm: true`, `app_metadata {kuadra: true}`), el perfil y la membresía; si un paso falla, deshace los anteriores. Si ya existe (otra organización), solo agrega la membresía sin tocar el PIN. 409 `ya_miembro` si ya pertenece.
+- `cambiar_pin`: el admin cambia el PIN de un miembro (no de otro admin ni el suyo: para el propio usa `pin_actual`); la persona cambia el suyo con `{accion, pin_actual, pin}` (la verificación comparte contador de intentos y bloqueo con el acceso). El cambio por admin además reinicia el bloqueo.
+- `cerrar_sesiones`: fija `perfiles.sesiones_revocadas_en` y revoca los refresh tokens. **Decisión**: `auth.admin.signOut` exige el JWT del propio usuario y no hay API de servicio por id, y `ban_duration` no borra tokens. Se genera un magic link (`admin.generateLink`, no envía correo), se canjea con `verifyOtp` y se llama `admin.signOut(jwt, 'global')`, que borra todas las sesiones. **Límites**: el access token ya emitido sigue válido hasta que expire (1 h por defecto; reducible en la configuración de Auth); si la revocación en Auth falla se responde 502 `revocacion_parcial` y la marca `sesiones_revocadas_en` queda fijada. El flujo requiere el proveedor de correo de Auth habilitado (ya lo exige `signInWithPassword`).
+
+Errores: `{ "error": "<codigo>", "mensaje": "<texto en español>" }` con códigos `solicitud_invalida` (400), `no_autenticado` (401), `credenciales` (401), `prohibido` (403), `origen_no_permitido` (403), `no_encontrado` (404), `ya_miembro` (409), `bloqueado` (423, con `hasta`), `demasiados_intentos` (429), `interno` (500), `no_disponible`/`revocacion_parcial` (502/503).
+
 ## Roles y permisos
 
 | Rol (`rol_miembro`) | Lectura                                                        | Escritura directa                                                                                                        |
@@ -126,7 +181,7 @@ Reglas transversales:
 npm run test:db
 ```
 
-`supabase/tests/correr.sh` crea un cluster PostgreSQL temporal (puerto 54329; define `PGBIN`, `KUADRA_PG_DIR` o `KUADRA_PG_PUERTO` si hace falta), carga `stub_supabase.sql` (roles `anon`/`authenticated`/`service_role`, `auth.users`, `auth.uid()`, `auth.jwt()`), aplica las migraciones **dos veces** (prueba de idempotencia) con un rol propietario sin superusuario, y ejecuta `kuadra_test.sql` (etapa 1, en la base `kuadra_test`, con solo el trigger de asignación automática desactivado porque esas pruebas asignan a mano) y `kuadra_test_etapa2.sql` (etapa 2B, base `kuadra_test2`, todos los triggers activos). Termina con código distinto de cero si alguna prueba falla. Si corre como root usa el usuario `postgres` para `initdb`. No forma parte de `npm run check` (necesita PostgreSQL instalado).
+`supabase/tests/correr.sh` crea un cluster PostgreSQL temporal (puerto 54329; define `PGBIN`, `KUADRA_PG_DIR` o `KUADRA_PG_PUERTO` si hace falta), carga `stub_supabase.sql` (roles `anon`/`authenticated`/`service_role`, `auth.users`, `auth.uid()`, `auth.jwt()`), aplica las migraciones **dos veces** (prueba de idempotencia) con un rol propietario sin superusuario, y ejecuta `kuadra_test.sql` (etapa 1, en la base `kuadra_test`, con solo el trigger de asignación automática desactivado porque esas pruebas asignan a mano), `kuadra_test_etapa2.sql` (etapa 2B, base `kuadra_test2`, todos los triggers activos) y `kuadra_test_etapa3.sql` (etapa 3A, base `kuadra_test3`). Termina con código distinto de cero si alguna prueba falla. Si corre como root usa el usuario `postgres` para `initdb`. No forma parte de `npm run check` (necesita PostgreSQL instalado).
 
 ## Despliegue en Supabase
 

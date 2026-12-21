@@ -13,12 +13,13 @@
   "scripts": {
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p supabase/functions/tsconfig.json",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run test:funciones && npm run build",
     "e2e": "npm run e2e -w @kuadra/web",
-    "test:db": "bash supabase/tests/correr.sh"
+    "test:db": "bash supabase/tests/correr.sh",
+    "test:funciones": "vitest run --config supabase/functions/vitest.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

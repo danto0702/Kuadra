@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
-import { Icono, IndicadorConexion } from '../ui';
+import { Icono, IndicadorConexion, IndicadorPendientes } from '../ui';
+import { useApp, usePendientes } from './contexto';
 import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES } from './destinos';
 import type { Destino } from './destinos';
 import { useEscritorio } from './useEscritorio';
@@ -30,6 +31,8 @@ function Marca() {
 
 export function Shell() {
   const escritorio = useEscritorio();
+  const { pendientes, rechazados } = usePendientes();
+  const { demo } = useApp();
   return (
     <div className={`shell ${escritorio ? 'shell--escritorio' : 'shell--movil'}`}>
       <a href="#contenido" className="saltar">
@@ -42,17 +45,27 @@ export function Shell() {
             <Enlaces destinos={DESTINOS_ESCRITORIO} />
           </nav>
           <div className="lateral__pie">
+            <IndicadorPendientes pendientes={pendientes} rechazados={rechazados} />
             <IndicadorConexion />
           </div>
         </aside>
       ) : (
         <header className="superior">
           <Marca />
-          <IndicadorConexion />
+          <div className="superior__estado">
+            <IndicadorPendientes pendientes={pendientes} rechazados={rechazados} />
+            <IndicadorConexion />
+          </div>
         </header>
       )}
       <main id="contenido" tabIndex={-1} className="contenido">
         <div className="contenido__ancho">
+          {demo ? (
+            <p className="banner" role="note">
+              <Icono id="alert" />
+              <span>Datos de demostración ficticios</span>
+            </p>
+          ) : null}
           <Outlet />
         </div>
       </main>

@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ES2023", "DOM"],
+    "allowImportingTsExtensions": true,
+    "types": []
+  },
+  "include": [
+    "_compartido/*.ts",
+    "kuadra-acceso/logica.ts",
+    "kuadra-usuarios/logica.ts",
+    "**/*.test.ts",
+    "vitest.config.ts"
+  ]
+}

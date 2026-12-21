@@ -1,0 +1,132 @@
+import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { ErrorApi } from './api';
+import type { ApiKuadra } from './api';
+import type { ContextoOrg, DescargaRuta, RespuestaAcceso, TablaServidor, Tokens } from './tipos';
+
+// Valores públicos por diseño (docs/CONTRATO_API.md): la seguridad la da RLS.
+export const URL_SUPABASE =
+  import.meta.env.VITE_SUPABASE_URL ?? 'https://dfzoqenxvpqkzkuakmli.supabase.co';
+export const CLAVE_PUBLICABLE =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_G5iw4LT4fX6uzHxmOskAjw_nvNqffbe';
+
+interface ErrorPostgrest {
+  code?: string;
+  message?: string;
+  details?: string;
+}
+
+function aErrorApi(error: ErrorPostgrest, estado: number | undefined): ErrorApi {
+  const mensaje = error.message ?? 'Error desconocido';
+  // Sin estado HTTP = la petición no llegó (sin red).
+  const http = estado && estado > 0 ? estado : 0;
+  return new ErrorApi(http, mensaje, error.code, error.details);
+}
+
+export class ApiSupabase implements ApiKuadra {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private readonly cliente: SupabaseClient<any, 'kuadra', 'kuadra'>;
+  private readonly oyentes = new Set<(t: Tokens) => void>();
+
+  constructor(
+    private readonly url: string = URL_SUPABASE,
+    private readonly clave: string = CLAVE_PUBLICABLE,
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    this.cliente = createClient<any, 'kuadra'>(url, clave, {
+      db: { schema: 'kuadra' },
+      auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false },
+    });
+    this.cliente.auth.onAuthStateChange((evento, sesion) => {
+      if ((evento === 'TOKEN_REFRESHED' || evento === 'SIGNED_IN') && sesion) {
+        const t: Tokens = {
+          access_token: sesion.access_token,
+          refresh_token: sesion.refresh_token,
+          expires_at: sesion.expires_at,
+        };
+        this.oyentes.forEach((cb) => cb(t));
+      }
+    });
+  }
+
+  async acceso(usuario: string, pin: string): Promise<RespuestaAcceso> {
+    let respuesta: Response;
+    try {
+      respuesta = await fetch(`${this.url}/functions/v1/kuadra-acceso`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: this.clave,
+          Authorization: `Bearer ${this.clave}`,
+        },
+        body: JSON.stringify({ usuario, pin }),
+      });
+    } catch {
+      throw new ErrorApi(0, 'Sin conexión');
+    }
+    const cuerpo = (await respuesta.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!respuesta.ok) {
+      throw new ErrorApi(
+        respuesta.status,
+        String(cuerpo.error ?? 'No pudimos iniciar sesión'),
+        String(cuerpo.error ?? ''),
+        cuerpo,
+      );
+    }
+    const datos = cuerpo as unknown as RespuestaAcceso;
+    await this.establecerSesion(datos);
+    return datos;
+  }
+
+  async establecerSesion(tokens: Tokens): Promise<void> {
+    const { error } = await this.cliente.auth.setSession({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+    });
+    if (error) {
+      const estado = (error as { status?: number }).status ?? 401;
+      throw new ErrorApi(estado === 0 ? 0 : estado, error.message);
+    }
+  }
+
+  alCambiarTokens(cb: (t: Tokens) => void): () => void {
+    this.oyentes.add(cb);
+    return () => this.oyentes.delete(cb);
+  }
+
+  async refrescarSesion(): Promise<Tokens | null> {
+    const { data, error } = await this.cliente.auth.refreshSession();
+    if (error || !data.session) return null;
+    return {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      expires_at: data.session.expires_at,
+    };
+  }
+
+  async cerrarSesion(): Promise<void> {
+    await this.cliente.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }
+
+  async mis_contextos(): Promise<ContextoOrg[]> {
+    return (await this.rpc('mis_contextos', {})) as ContextoOrg[];
+  }
+
+  async descargar_ruta(rutaId: string): Promise<DescargaRuta> {
+    return (await this.rpc('descargar_ruta', { p_ruta_id: rutaId })) as DescargaRuta;
+  }
+
+  async insertar(tabla: TablaServidor, filas: Array<Record<string, unknown>>): Promise<void> {
+    // upsert + ignoreDuplicates = "Prefer: resolution=ignore-duplicates" (ON CONFLICT (id) DO NOTHING).
+    const { error, status } = await this.cliente
+      .from(tabla)
+      .upsert(filas, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) throw aErrorApi(error, status);
+  }
+
+  async rpc(nombre: string, args: Record<string, unknown>): Promise<unknown> {
+    const { data, error, status } = await this.cliente.rpc(nombre, args);
+    if (error) throw aErrorApi(error, status);
+    return data;
+  }
+}

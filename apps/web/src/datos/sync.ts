@@ -1,0 +1,315 @@
+import { ErrorApi } from './api';
+import type { ApiKuadra } from './api';
+import { prepararCliente } from './busqueda';
+import type { KuadraDB } from './db';
+import { relojSistema } from './reloj';
+import type { Reloj } from './reloj';
+import type { ContextoActivo, DescargaRuta, EstadoSyncPago, ItemOutbox, PagoLocal } from './tipos';
+
+export const MENSAJE_REFERENCIA_DUPLICADA = 'Referencia ya registrada';
+const ESPERA_BASE_MS = 2_000;
+const ESPERA_MAX_MS = 5 * 60_000;
+export const INTERVALO_AUTOMATICO_MS = 60_000;
+
+export type EstadoSync = 'inactivo' | 'sincronizando' | 'sin_conexion' | 'error';
+
+export interface ResultadoSync {
+  subidos: number;
+  rechazados: number;
+  reintentos: number;
+  descargado: boolean;
+  /** La sesión ya no es válida (401 tras refrescar o perfil revocado): hay que borrar datos. */
+  sesionInvalida: boolean;
+}
+
+export interface OpcionesSync {
+  db: KuadraDB;
+  api: ApiKuadra;
+  reloj?: Reloj;
+  /** Se llama cuando la sesión quedó revocada. */
+  alSesionInvalida?: () => void;
+  /** Inicio de la sesión local (ISO), para comparar con `sesiones_revocadas_en`. */
+  inicioSesion?: () => Promise<string | undefined>;
+  enLinea?: () => boolean;
+}
+
+/** Espera exponencial: 2 s, 4 s, 8 s ... hasta 5 min. */
+export function esperaReintento(intentos: number): number {
+  return Math.min(ESPERA_MAX_MS, ESPERA_BASE_MS * 2 ** Math.max(0, intentos - 1));
+}
+
+function mensajeRechazo(item: ItemOutbox, err: ErrorApi): string {
+  if (err.codigo === '23505' && item.tabla === 'pagos') return MENSAJE_REFERENCIA_DUPLICADA;
+  if (err.codigo === '23514' && item.tabla === 'gastos') {
+    return 'Este gasto supera el tope y necesita la foto del recibo (la subida de fotos llega en la siguiente etapa).';
+  }
+  if (err.estado === 403) return 'No tienes permiso para registrar esto. Habla con tu supervisor.';
+  return err.message || 'El servidor rechazó este registro.';
+}
+
+export class Sincronizador {
+  private readonly db: KuadraDB;
+  private readonly api: ApiKuadra;
+  private readonly reloj: Reloj;
+  private enVuelo: Promise<ResultadoSync> | null = null;
+  private readonly oyentes = new Set<() => void>();
+  estado: EstadoSync = 'inactivo';
+
+  constructor(private readonly op: OpcionesSync) {
+    this.db = op.db;
+    this.api = op.api;
+    this.reloj = op.reloj ?? relojSistema;
+  }
+
+  suscribir(cb: () => void): () => void {
+    this.oyentes.add(cb);
+    return () => this.oyentes.delete(cb);
+  }
+
+  private poner(e: EstadoSync) {
+    this.estado = e;
+    this.oyentes.forEach((cb) => cb());
+  }
+
+  private enLinea(): boolean {
+    return this.op.enLinea
+      ? this.op.enLinea()
+      : typeof navigator === 'undefined' || navigator.onLine;
+  }
+
+  /**
+   * Un ciclo: sube la cola (fase 1) y vuelve a descargar la ruta. Si ya hay uno en curso,
+   * devuelve ese mismo (dos disparos seguidos no duplican nada).
+   * `forzar` ignora la espera de reintento (p. ej. al volver la señal).
+   * `descargar` obliga a descargar aunque no se haya subido nada.
+   */
+  sincronizar(opc: { forzar?: boolean; descargar?: boolean } = {}): Promise<ResultadoSync> {
+    if (this.enVuelo) return this.enVuelo;
+    this.enVuelo = this.ciclo(opc).finally(() => {
+      this.enVuelo = null;
+    });
+    return this.enVuelo;
+  }
+
+  private async ciclo(opc: { forzar?: boolean; descargar?: boolean }): Promise<ResultadoSync> {
+    const r: ResultadoSync = {
+      subidos: 0,
+      rechazados: 0,
+      reintentos: 0,
+      descargado: false,
+      sesionInvalida: false,
+    };
+    if (!this.enLinea()) {
+      this.poner('sin_conexion');
+      return r;
+    }
+    this.poner('sincronizando');
+    try {
+      await this.subirCola(opc.forzar ?? false, r);
+      if (r.sesionInvalida) return r;
+      // Si algo falló por red/5xx no se descarga: el estado local sigue siendo el más fresco.
+      if (r.reintentos === 0 && (r.subidos > 0 || opc.descargar)) {
+        await this.descargar(r);
+      }
+      this.poner(r.reintentos > 0 ? 'error' : 'inactivo');
+    } catch (err) {
+      if (err instanceof ErrorApi && err.noAutorizado) {
+        this.invalidar(r);
+      } else {
+        this.poner(err instanceof ErrorApi && err.estado === 0 ? 'sin_conexion' : 'error');
+      }
+    }
+    return r;
+  }
+
+  private invalidar(r: ResultadoSync) {
+    r.sesionInvalida = true;
+    this.poner('error');
+    this.op.alSesionInvalida?.();
+  }
+
+  // ------------------------------------------------------------ fase 1 (JSON)
+  private async subirCola(forzar: boolean, r: ResultadoSync): Promise<void> {
+    const pendientes = await this.db.outbox.where('estado').equals('pendiente').sortBy('seq');
+    for (const item of pendientes) {
+      if (!forzar && item.proximo_intento > this.reloj.ahora()) {
+        r.reintentos += 1; // aún en espera: tampoco se salta el orden
+        break;
+      }
+      const resultado = await this.subirItem(item);
+      if (resultado === 'subido') r.subidos += 1;
+      else if (resultado === 'rechazado') r.rechazados += 1;
+      else if (resultado === 'reintento') {
+        r.reintentos += 1;
+        break; // probablemente no hay red: se conserva el orden y se espera
+      } else {
+        this.invalidar(r);
+        return;
+      }
+    }
+    await this.fase2Imagenes();
+  }
+
+  private async subirItem(
+    item: ItemOutbox,
+    yaRefrescado = false,
+  ): Promise<'subido' | 'rechazado' | 'reintento' | 'invalida'> {
+    try {
+      await this.api.insertar(item.tabla, [item.fila]);
+    } catch (err) {
+      if (!(err instanceof ErrorApi)) throw err;
+      if (err.noAutorizado) {
+        if (!yaRefrescado) {
+          const tokens = await this.api.refrescarSesion().catch(() => null);
+          if (tokens) return this.subirItem(item, true);
+        }
+        return 'invalida';
+      }
+      if (err.transitorio) {
+        const intentos = item.intentos + 1;
+        await this.db.outbox.update(item.seq as number, {
+          intentos,
+          proximo_intento: this.reloj.ahora() + esperaReintento(intentos),
+          mensaje:
+            err.estado === 0
+              ? 'Sin conexión: se reintentará.'
+              : 'El servidor no responde: se reintentará.',
+        });
+        return 'reintento';
+      }
+      await this.marcar(item, 'rechazado', mensajeRechazo(item, err));
+      return 'rechazado';
+    }
+    // ¿Se deshizo el cobro mientras viajaba? Entonces el servidor ya lo tiene: se anula.
+    const sigue = await this.db.outbox.get(item.seq as number);
+    if (!sigue) {
+      if (item.tabla === 'pagos') {
+        await this.api
+          .rpc('anular_pago', {
+            p_pago_id: String(item.fila.id),
+            p_motivo: 'Deshecho antes de sincronizar',
+          })
+          .catch(() => undefined);
+      }
+      return 'subido';
+    }
+    await this.marcar(item, 'subido');
+    return 'subido';
+  }
+
+  private async marcar(item: ItemOutbox, estado: 'subido' | 'rechazado', mensaje?: string) {
+    const id = String(item.fila.id);
+    const sync: EstadoSyncPago = estado;
+    await this.db.transaction(
+      'rw',
+      [this.db.outbox, this.db.pagos, this.db.gastos, this.db.novedades],
+      async () => {
+        await this.db.outbox.update(item.seq as number, { estado, mensaje: mensaje ?? '' });
+        const cambios = { estado: sync, mensaje: mensaje ?? '' };
+        if (item.tabla === 'pagos') await this.db.pagos.update(id, cambios);
+        if (item.tabla === 'gastos') await this.db.gastos.update(id, cambios);
+        if (item.tabla === 'novedades_cliente') await this.db.novedades.update(id, cambios);
+      },
+    );
+  }
+
+  /** Fase 2 (segundo plano): subir fotos WebP ≤150 KB a Storage. */
+  protected async fase2Imagenes(): Promise<void> {
+    // TODO(etapa siguiente): subir `gastos.foto` (y fotos de fachada/documento) a Supabase Storage
+    // y enviar después la ruta (`foto_recibo_path`). Hoy las imágenes quedan guardadas en el teléfono.
+  }
+
+  // --------------------------------------------------------------- descarga
+  private async descargar(r: ResultadoSync): Promise<void> {
+    const contexto = await this.db.leerMeta<ContextoActivo>('contexto');
+    if (!contexto) return;
+    const datos = await this.api.descargar_ruta(contexto.ruta_id);
+    const inicio = await this.op.inicioSesion?.();
+    const revocada = datos.perfil?.sesiones_revocadas_en;
+    if (revocada && inicio && revocada > inicio) {
+      this.invalidar(r);
+      return;
+    }
+    await reemplazarEstado(this.db, datos);
+    r.descargado = true;
+  }
+
+  // ----------------------------------------------------------- automático
+  /**
+   * Dispara la sincronización al recuperar la conexión, al volver a la app y cada 60 s si hay
+   * pendientes. Devuelve la función que lo detiene.
+   */
+  iniciarAutomatico(intervaloMs = INTERVALO_AUTOMATICO_MS): () => void {
+    const alConectar = () => void this.sincronizar({ forzar: true, descargar: true });
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') void this.sincronizar({ descargar: true });
+    };
+    window.addEventListener('online', alConectar);
+    document.addEventListener('visibilitychange', alVolver);
+    const reloj = window.setInterval(() => {
+      void this.db.outbox
+        .where('estado')
+        .equals('pendiente')
+        .count()
+        .then((n) => {
+          if (n > 0) void this.sincronizar();
+        });
+    }, intervaloMs);
+    return () => {
+      window.removeEventListener('online', alConectar);
+      document.removeEventListener('visibilitychange', alVolver);
+      window.clearInterval(reloj);
+    };
+  }
+}
+
+/**
+ * Reemplaza el estado local con lo descargado, conservando lo pendiente de subir.
+ * Las cuotas guardan SOLO el estado del servidor: el saldo provisional se calcula al leer,
+ * aplicando los pagos pendientes encima (saldo.ts).
+ */
+export async function reemplazarEstado(db: KuadraDB, d: DescargaRuta): Promise<void> {
+  await db.transaction('rw', db.tables, async () => {
+    const enCola = await db.outbox.toArray();
+    const clientesPend = new Set(
+      enCola
+        .filter((i) => i.tabla === 'clientes' && i.estado !== 'subido')
+        .map((i) => String(i.fila.id)),
+    );
+    const locales = (await db.clientes.toArray()).filter((c) => c.local && clientesPend.has(c.id));
+
+    await db.clientes.clear();
+    await db.clientes.bulkPut(d.clientes.map((c) => prepararCliente(c)));
+    const ids = new Set(d.clientes.map((c) => c.id));
+    await db.clientes.bulkPut(locales.filter((c) => !ids.has(c.id)));
+
+    await db.creditos.clear();
+    await db.creditos.bulkPut(d.creditos);
+    await db.cuotas.clear();
+    await db.cuotas.bulkPut(
+      d.cuotas.map((c) => ({ ...c, pagado: c.pagado ?? c.valor - (c.saldo ?? 0) })),
+    );
+    await db.plantillas.clear();
+    await db.plantillas.bulkPut(d.plantillas ?? []);
+
+    await db.guardarMeta('org', d.org);
+    await db.guardarMeta('sesion_caja', d.sesion_abierta ?? null);
+    await db.guardarMeta('ultima_descarga', d.generado_en);
+
+    // Pagos: lo que ya subimos se reemplaza por la versión del servidor; lo pendiente se queda.
+    await db.pagos.filter((p) => p.estado === 'subido' || p.base_servidor).delete();
+    const pendientes = new Set((await db.pagos.toArray()).map((p) => p.id));
+    const delServidor: PagoLocal[] = d.pagos_sesion
+      .filter((p) => !pendientes.has(p.id))
+      .map((p) => ({
+        ...(p as PagoLocal),
+        estado: 'subido' as const,
+        base_servidor: true,
+        creado_ms: Date.parse(String(p.client_created_at ?? '')) || 0,
+      }));
+    await db.pagos.bulkPut(delServidor);
+
+    // Lo que se subió en este ciclo ya está dentro de lo descargado.
+    await db.outbox.where('estado').equals('subido').delete();
+  });
+}

@@ -38,9 +38,10 @@ chmod 700 "$DIR"
 
 SALIDA="$(mktemp)"
 SALIDA2="$(mktemp)"
+SALIDA3="$(mktemp)"
 detener() {
   como_pg "$PGBIN/pg_ctl" -D "$DIR" -m fast stop >/dev/null 2>&1 || true
-  rm -f "$SALIDA" "$SALIDA2"
+  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3"
 }
 trap detener EXIT
 
@@ -48,14 +49,14 @@ como_pg "$PGBIN/initdb" -D "$DIR" -U postgres -A trust -E UTF8 --no-locale >/dev
 como_pg "$PGBIN/pg_ctl" -D "$DIR" -o "-p $PUERTO -k $DIR -c listen_addresses=''" -l "$DIR/servidor.log" -w start >/dev/null
 
 psql_() { "$PGBIN/psql" -X -q -h "$DIR" -p "$PUERTO" "$@"; }
-BASES="kuadra_test kuadra_test2"
+BASES="kuadra_test kuadra_test2 kuadra_test3"
 for BD in $BASES; do
   psql_ -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database $BD" >/dev/null
 done
 echo "PostgreSQL $("$PGBIN/postgres" --version | awk '{print $3}') en el puerto $PUERTO"
 
 # Las migraciones se aplican con un rol sin superusuario ni BYPASSRLS (propietario del schema).
-# Dos bases: kuadra_test (etapa 1) y kuadra_test2 (etapa 2B), cada una con dos pasadas (idempotencia).
+# Tres bases: kuadra_test (etapa 1), kuadra_test2 (etapa 2B) y kuadra_test3 (etapa 3A), cada una con dos pasadas (idempotencia).
 for BD in $BASES; do
   echo "== Stub de Supabase ($BD)"
   psql_ -U postgres -d "$BD" -v ON_ERROR_STOP=1 -f "$AQUI/stub_supabase.sql" >/dev/null
@@ -76,8 +77,11 @@ cat "$SALIDA"
 echo "== Pruebas etapa 2B"
 psql_ -U postgres -d kuadra_test2 -f "$AQUI/kuadra_test_etapa2.sql" >"$SALIDA2" 2>&1 || true
 cat "$SALIDA2"
+echo "== Pruebas etapa 3A"
+psql_ -U postgres -d kuadra_test3 -f "$AQUI/kuadra_test_etapa3.sql" >"$SALIDA3" 2>&1 || true
+cat "$SALIDA3"
 
-for S in "$SALIDA" "$SALIDA2"; do
+for S in "$SALIDA" "$SALIDA2" "$SALIDA3"; do
   if grep -Eq 'ERROR|FAIL' "$S"; then
     echo "RESULTADO: FALLO" >&2
     exit 1
