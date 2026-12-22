@@ -19,6 +19,8 @@ import type {
   NovedadLocal,
   OrgConfig,
   PagoLocal,
+  PlanLocal,
+  PlanVisitas,
   SesionCajaServidor,
   TablaServidor,
   TipoNovedad,
@@ -594,6 +596,72 @@ export async function crearCliente(e: Entorno, entrada: EntradaCliente): Promise
       b.ahora,
     );
     return local;
+  });
+}
+
+// --------------------------------------------------------------------- mapa
+export const PLAN_VACIO: PlanVisitas = { orden: [], base: null, circuito: false, seleccion: null };
+
+/**
+ * Cambia el plan de visitas partiendo del guardado (dentro de la transacción, para que dos toques
+ * seguidos no se pisen). Solo queda en la cola el último: cada guardado usa un id nuevo, así uno
+ * que vaya en camino no marca como enviado al que lo reemplazó.
+ */
+export async function modificarPlan(
+  e: Entorno,
+  cambiar: (plan: PlanVisitas) => PlanVisitas,
+): Promise<void> {
+  await e.db.transaction('rw', [e.db.outbox, e.db.meta], async () => {
+    const b = await leerBase(e);
+    const actual = await e.db.leerMeta<PlanLocal | null>('plan_ruta');
+    const antes = actual?.plan ?? PLAN_VACIO;
+    const plan = cambiar(antes);
+    if (JSON.stringify(plan) === JSON.stringify(antes)) return;
+    // Un cambio hecho sobre una versión es posterior a ella aunque el reloj del teléfono atrase.
+    const previo = Date.parse(actual?.actualizado_en ?? '');
+    const en = new Date(Math.max(b.ahora, Number.isNaN(previo) ? 0 : previo + 1)).toISOString();
+    await e.db.guardarMeta('plan_ruta', { plan, actualizado_en: en } satisfies PlanLocal);
+    await e.db.outbox.where('tabla').equals('plan_ruta').delete();
+    await encolar(
+      e.db,
+      'plan_ruta',
+      { id: b.nuevoId(), ruta_id: b.contexto.ruta_id, plan, cliente_en: en },
+      b.ahora,
+    );
+  });
+}
+
+/** Fija la ubicación de un cliente. El cobrador solo puede si todavía no tiene. */
+export async function fijarUbicacion(
+  e: Entorno,
+  clienteId: string,
+  { lat, lng }: Ubicacion,
+): Promise<void> {
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) {
+    throw new ErrorNegocio('La ubicación no es válida.');
+  }
+  const punto = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+  await e.db.transaction('rw', [e.db.clientes, e.db.outbox, e.db.meta], async () => {
+    const b = await leerBase(e);
+    const cliente = await e.db.clientes.get(clienteId);
+    if (!cliente) throw new ErrorNegocio('No encontramos al cliente.');
+    if (b.contexto.rol === 'cobrador' && (cliente.lat !== null || cliente.lng !== null)) {
+      throw new ErrorNegocio(
+        'Este cliente ya tiene ubicación. Pide a tu supervisor que la cambie.',
+      );
+    }
+    await e.db.clientes.update(clienteId, punto);
+    await e.db.outbox
+      .where('tabla')
+      .equals('ubicacion_cliente')
+      .filter((i) => i.fila.cliente_id === clienteId)
+      .delete();
+    await encolar(
+      e.db,
+      'ubicacion_cliente',
+      { id: b.nuevoId(), cliente_id: clienteId, p_lat: punto.lat, p_lng: punto.lng },
+      b.ahora,
+    );
   });
 }
 

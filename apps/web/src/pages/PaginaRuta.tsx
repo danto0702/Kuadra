@@ -6,6 +6,8 @@ import { useApp } from '../app/contexto';
 import { useRuta } from '../app/useRuta';
 import { fechaCorta, pesosTxt } from '../datos/formato';
 import { MENSAJE_CAJA_CERRADA } from '../datos/operaciones';
+import { guardarOrdenLista, leerOrdenLista } from '../datos/mapa';
+import type { OrdenLista } from '../datos/mapa';
 import { filtrarFilas } from '../datos/ruta';
 import type { FilaRuta } from '../datos/ruta';
 import { Boton, Icono, InsigniaEstado } from '../ui';
@@ -30,6 +32,7 @@ export function FilaCliente({
   return (
     <li className="ruta__fila">
       <div className="ruta__datos">
+        {fila.parada ? <p className="ruta__parada">Parada {fila.parada}</p> : null}
         <h2 className="ruta__nombre">
           <Link to={`/clientes/${fila.cliente.id}`} className="ruta__enlace">
             {nombre}
@@ -76,7 +79,8 @@ export function FilaCliente({
 
 export function PaginaRuta() {
   const { contexto, sync } = useApp();
-  const { filas, resumen, caja, cargando } = useRuta();
+  const [orden, setOrden] = useState<OrdenLista>(leerOrdenLista);
+  const { filas, resumen, caja, cargando, plan } = useRuta({ miOrden: orden === 'mio' });
   const [consulta, setConsulta] = useState('');
   const [limite, setLimite] = useState(PAGINA);
   const [cobrando, setCobrando] = useState<FilaRuta | null>(null);
@@ -105,7 +109,11 @@ export function PaginaRuta() {
           <h1 className="pagina__titulo">Ruta</h1>
           <p className="pagina__apoyo">{contexto?.ruta_nombre}</p>
         </div>
-        <div className="ruta__estado">
+        <div className="ruta__estado ficha__acciones">
+          <Link to="/mapa" className="boton boton--secundario">
+            <Icono id="map" />
+            <span>Ver mapa</span>
+          </Link>
           <Boton
             variante="secundario"
             icono="sync"
@@ -164,6 +172,34 @@ export function PaginaRuta() {
           autoComplete="off"
         />
       </div>
+
+      {plan?.orden.length ? (
+        <fieldset className="tema">
+          <legend className="campo__etiqueta">Orden de la lista</legend>
+          <div className="tema__opciones">
+            {(
+              [
+                ['mio', 'Mi orden'],
+                ['mora', 'Más mora primero'],
+              ] as const
+            ).map(([valor, texto]) => (
+              <label key={valor} className="tema__opcion">
+                <input
+                  type="radio"
+                  name="orden-ruta"
+                  value={valor}
+                  checked={orden === valor}
+                  onChange={() => {
+                    setOrden(valor);
+                    guardarOrdenLista(valor);
+                  }}
+                />
+                <span>{texto}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
 
       {cargando ? <p className="pagina__apoyo">Cargando tu ruta…</p> : null}
       {!cargando && filas.length === 0 ? (

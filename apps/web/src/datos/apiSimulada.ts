@@ -11,7 +11,9 @@ import type {
   Cuota,
   DescargaRuta,
   Organizacion,
+  PlanVisitas,
   Rechazo,
+  RespuestaPlan,
   RespuestaAcceso,
   Rol,
   TablaServidor,
@@ -78,6 +80,17 @@ const PERSONAS = [
   'Jorge Peña',
 ];
 
+/** Puntos ficticios repartidos por Bogotá; unos pocos quedan sin ubicación. */
+function ubicacionFicticia(i: number): { lat: number | null; lng: number | null } {
+  if (i === 3 || i === 7 || i === 8) return { lat: null, lng: null };
+  // Rejilla desordenada (paso 17 sobre 48 celdas): el orden de la lista no es el del mapa.
+  const celda = (i * 17) % 48;
+  return {
+    lat: Number((4.62 + Math.floor(celda / 6) * 0.006 + (i % 3) * 0.0004).toFixed(6)),
+    lng: Number((-74.095 + (celda % 6) * 0.006 + (i % 5) * 0.0003).toFixed(6)),
+  };
+}
+
 function normalizarRef(ref: string): string {
   return ref.replace(/[\s-]/g, '').toUpperCase();
 }
@@ -91,7 +104,11 @@ export class ApiSimulada implements ApiKuadra {
     clientes: [],
     movimientos_caja: [],
     precierre: [],
+    plan_ruta: [],
+    ubicacion_cliente: [],
   };
+  private plan: PlanVisitas | null = null;
+  private planEn: string | null = null;
   /** Cuántas veces llegó cada `tabla:id` (aunque el servidor lo ignorara por duplicado). */
   readonly intentos = new Map<string, number>();
   readonly rpcLlamadas: Array<{ nombre: string; args: Record<string, unknown> }> = [];
@@ -224,8 +241,7 @@ export class ApiSimulada implements ApiKuadra {
         documento: String(1_000_000_000 + i * 37),
         telefono: String(3_000_000_000 + i * 13),
         direccion: `Calle ${10 + (i % 80)} # ${i % 30}-${(i * 7) % 90} (ficticia)`,
-        lat: null,
-        lng: null,
+        ...ubicacionFicticia(i),
         calificacion: 'B',
         bloqueado: false,
       });
@@ -443,6 +459,43 @@ export class ApiSimulada implements ApiKuadra {
     return id;
   }
 
+  // ------------------------------------------------------------- mapa y ruta
+  private guardarPlan(p: Fila): RespuestaPlan {
+    const ids = new Set(this.clientes.map((c) => c.id));
+    const propios = (lista: string[]) => lista.filter((id) => ids.has(id));
+    const plan = structuredClone(p.plan as PlanVisitas);
+    plan.orden = propios(plan.orden);
+    if (plan.seleccion) {
+      plan.seleccion.incluidos = propios(plan.seleccion.incluidos);
+      plan.seleccion.excluidos = propios(plan.seleccion.excluidos);
+    }
+    const en = new Date(
+      Math.min(Date.parse(String(p.cliente_en)), this.reloj.ahora()),
+    ).toISOString();
+    if (this.planEn && this.planEn > en) {
+      return { guardado: false, plan: this.plan, plan_actualizado_en: this.planEn };
+    }
+    this.plan = plan;
+    this.planEn = en;
+    this.recibidos.plan_ruta.push(structuredClone(p));
+    return { guardado: true, plan: structuredClone(plan), plan_actualizado_en: en };
+  }
+
+  private fijarUbicacion(args: Record<string, unknown>): null {
+    const c = this.clientes.find((x) => x.id === args.p_cliente_id);
+    if (!c) throw new ErrorApi(403, 'Cliente no disponible', '42501');
+    const lat = Number(args.p_lat);
+    const lng = Number(args.p_lng);
+    if (c.lat === lat && c.lng === lng) return null;
+    if (this.rol === 'cobrador' && (c.lat !== null || c.lng !== null)) {
+      throw new ErrorApi(403, 'El cliente ya tiene ubicacion', '42501');
+    }
+    c.lat = lat;
+    c.lng = lng;
+    this.recibidos.ubicacion_cliente.push(structuredClone(args));
+    return null;
+  }
+
   // ------------------------------------------------------ control para pruebas
   /** Hace fallar las próximas `n` llamadas de datos con ese estado HTTP (0 = sin red). */
   fallarProximas(n: number, estado = 0): void {
@@ -595,7 +648,13 @@ export class ApiSimulada implements ApiKuadra {
     return structuredClone({
       generado_en: new Date(this.reloj.ahora()).toISOString(),
       perfil: { id: ID_PERFIL, sesiones_revocadas_en: this.revocadaEn },
-      ruta: { id: rutaId, nombre: 'Ruta Centro (ficticia)', cobrador_id: ID_PERFIL },
+      ruta: {
+        id: rutaId,
+        nombre: 'Ruta Centro (ficticia)',
+        cobrador_id: ID_PERFIL,
+        plan_visitas: this.plan,
+        plan_actualizado_en: this.planEn,
+      },
       org: this.org,
       sesion_abierta: this.cajaAbierta ? this.caja.sesionAbierta(ID_SESION_CAJA) : null,
       sesion_cerrada: this.caja.sesionCerrada(ID_SESION_CAJA),
@@ -703,6 +762,8 @@ export class ApiSimulada implements ApiKuadra {
       return structuredClone(caja.valor);
     }
     if (nombre === 'registrar_pago_oficina') return this.pagoOficina(args.p as Fila);
+    if (nombre === 'guardar_plan_ruta') return this.guardarPlan(args.p as Fila);
+    if (nombre === 'fijar_ubicacion_cliente') return this.fijarUbicacion(args);
     if (nombre === 'novedades_ruta') {
       return structuredClone(this.novedades((args.p_desde as string | null) ?? null));
     }

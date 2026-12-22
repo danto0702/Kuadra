@@ -61,7 +61,7 @@ describe('Shell en móvil', () => {
 });
 
 describe('Shell en escritorio', () => {
-  it('muestra 9 destinos en la barra lateral', async () => {
+  it('muestra 10 destinos en la barra lateral', async () => {
     simularEscritorio(true);
     await montarConSesion('/');
     const nav = screen.getByRole('navigation', { name: 'Principal' });
@@ -74,6 +74,7 @@ describe('Shell en escritorio', () => {
       'Cobros',
       'Caja',
       'Clientes',
+      'Mapa',
       'Gastos',
       'Verificación',
       'Reportes',

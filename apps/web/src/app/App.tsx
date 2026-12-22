@@ -16,6 +16,7 @@ import { PantallaDesbloqueo } from '../pages/PantallaDesbloqueo';
 import { PantallaSelector } from '../pages/PantallaSelector';
 import { PantallaCrearPin } from '../pages/PantallaCrearPin';
 import { PaginaVerificacion } from '../pages/PaginaVerificacion';
+import { PaginaMapa } from '../pages/PaginaMapa';
 
 export function App() {
   const { fase } = useApp();
@@ -35,6 +36,7 @@ export function App() {
         <Route path="clientes/nuevo" element={<PaginaClienteNuevo />} />
         <Route path="clientes/:id" element={<PaginaCliente />} />
         <Route path="gastos" element={<PaginaGastos />} />
+        <Route path="mapa" element={<PaginaMapa />} />
         <Route path="verificacion" element={<PaginaVerificacion />} />
         <Route
           path="reportes"

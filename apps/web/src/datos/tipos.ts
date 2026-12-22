@@ -198,7 +198,14 @@ export interface NovedadLocal {
  * (`movimientos_caja`) y el `precierre` se envían por función del servidor.
  */
 export type TablaServidor =
-  'pagos' | 'gastos' | 'novedades_cliente' | 'clientes' | 'movimientos_caja' | 'precierre';
+  | 'pagos'
+  | 'gastos'
+  | 'novedades_cliente'
+  | 'clientes'
+  | 'movimientos_caja'
+  | 'precierre'
+  | 'plan_ruta'
+  | 'ubicacion_cliente';
 export type TablaLocal = 'pagos' | 'gastos' | 'novedades' | 'clientes';
 
 export type EstadoConfirmacion = 'confirmado' | 'por_confirmar' | 'rechazado';
@@ -238,6 +245,44 @@ export interface CajaCerrada {
   contado: number;
   esperado: number;
   diferencia: number;
+}
+
+/** Cambios del mapa: se envían al final y un rechazo no toca los registros de dinero. */
+export function esDeMapa(tabla: TablaServidor): boolean {
+  return tabla === 'plan_ruta' || tabla === 'ubicacion_cliente';
+}
+
+// ------------------------------------------------------------------ mapa y ruta
+export interface PuntoPartida {
+  nombre: string;
+  lat: number;
+  lng: number;
+}
+
+export interface SeleccionDia {
+  fecha: string;
+  incluidos: string[];
+  excluidos: string[];
+}
+
+/** `rutas.plan_visitas` (docs/CONTRATO_API.md). */
+export interface PlanVisitas {
+  orden: string[];
+  base: PuntoPartida | null;
+  circuito: boolean;
+  seleccion: SeleccionDia | null;
+}
+
+/** Plan guardado en el teléfono (meta `plan_ruta`). */
+export interface PlanLocal {
+  plan: PlanVisitas;
+  actualizado_en: string | null;
+}
+
+export interface RespuestaPlan {
+  guardado: boolean;
+  plan: PlanVisitas | null;
+  plan_actualizado_en: string | null;
 }
 
 export type EstadoOutbox = 'pendiente' | 'rechazado' | 'subido';

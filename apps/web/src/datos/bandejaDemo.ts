@@ -53,7 +53,7 @@ export function sembrarBandeja(
     const cuando = new Date(ahora - (n - i + 5) * 9 * 60_000).toISOString();
     const lejos = i % 13 === 2;
     const cliente = clientes.find((c) => c.id === credito.cliente_id);
-    if (lejos && cliente) {
+    if (lejos && cliente && cliente.lat === null) {
       cliente.lat = 4.6;
       cliente.lng = -74.08;
     }
@@ -77,8 +77,9 @@ export function sembrarBandeja(
       origen: 'campo',
       client_created_at: cuando,
       synced_at: cuando,
-      lat: lejos ? 4.62 : null,
-      lng: lejos ? -74.08 : null,
+      // A unos 2 km del cliente.
+      lat: lejos ? (cliente?.lat ?? 4.6) + 0.02 : null,
+      lng: lejos ? (cliente?.lng ?? -74.08) : null,
     });
   }
   return salida;

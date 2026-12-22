@@ -35,6 +35,10 @@ Apertura, entregas parciales, precierre sin señal, arqueo ciego, cierre con tra
 
 En la demostración, `/?demo=1&rol=cobrador` entra como cobrador y `&ciego=1` activa el arqueo ciego. `CAPTURAS=1 npm run e2e` regenera `docs/capturas/etapa5-*.png`.
 
+## Mapa y orden de ruta (etapa 6)
+
+`/mapa` (todos los roles): paradas de hoy sobre un mapa (MapLibre + OpenFreeMap), orden manual o por cercanía y ubicación de clientes, también sin señal. El orden se refleja en "Ruta". Reglas, límites y privacidad en [`docs/RECORRIDO.md`](docs/RECORRIDO.md). Lista, pendiente de aplicar en el servidor.
+
 ## Requisitos
 
 Node 22 (ver `.nvmrc`) y npm.

@@ -223,6 +223,7 @@ export function ProveedorApp({
       }
       await db.transaction('rw', db.tables, async () => {
         await Promise.all(TABLAS_DE_RUTA.map((t) => db[t].clear()));
+        await db.meta.bulkDelete(['plan_ruta', 'avisos_mapa']);
         await db.guardarMeta('contexto', nuevo);
       });
       await reemplazarEstado(db, datos);

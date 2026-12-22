@@ -1,0 +1,214 @@
+/* ---------- Mapa y recorrido ---------- */
+.mapa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.mapa__zona,
+.mapa__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.mapa__panel {
+  gap: 16px;
+}
+.mapa__zona {
+  scroll-margin-top: 72px;
+}
+.mapa__lienzo,
+.mapa__espera {
+  width: 100%;
+  height: 55dvh;
+  min-height: 300px;
+  border: var(--borde) solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: #f2eee0;
+}
+.mapa__espera {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+.mapa__aviso {
+  font-weight: 600;
+  color: var(--amber-ink);
+}
+.mapa__atribucion {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.mapa__modo,
+.mapa .banner,
+.ficha__bloque .banner {
+  flex-wrap: wrap;
+}
+.mapa .maplibregl-ctrl-group button {
+  width: 48px;
+  height: 48px;
+}
+@media (min-width: 1024px) {
+  .mapa {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .mapa__zona {
+    position: sticky;
+    top: 16px;
+  }
+  .mapa__lienzo,
+  .mapa__espera {
+    height: 68dvh;
+  }
+}
+
+/* Pines: la posición la pone MapLibre; aquí solo la forma. El estado se distingue por forma e
+   icono, no solo por color. */
+.pin-mapa {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.pin-mapa__figura {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pin-mapa[data-estado='cobrado'] .pin-mapa__figura {
+  border-radius: 6px;
+  border-color: var(--ok);
+  background: var(--paper);
+}
+.pin-mapa[data-estado='mora'] .pin-mapa__figura {
+  border-style: double;
+  border-width: 5px;
+  border-color: var(--danger);
+  background: var(--paper);
+}
+.pin-mapa__marca {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 50%;
+  color: var(--on-night);
+  background: var(--ok);
+}
+.pin-mapa[data-estado='mora'] .pin-mapa__marca {
+  background: var(--danger);
+}
+.pin-base {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--night);
+  color: var(--on-night);
+}
+.pin-base svg {
+  position: static;
+  background: none;
+}
+
+/* Lista de paradas */
+.paradas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.parada {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'numero datos mover'
+    '. hoy hoy';
+  align-items: center;
+  column-gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.parada__numero {
+  grid-area: numero;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  font-weight: 700;
+}
+.parada__datos {
+  grid-area: datos;
+  overflow-wrap: anywhere;
+}
+.parada__nombre {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.parada__mover {
+  grid-area: mover;
+  display: flex;
+  gap: 6px;
+}
+.parada__flecha {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: var(--borde) solid var(--ink);
+  background: var(--paper);
+  cursor: pointer;
+}
+.parada__flecha[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+.icono--arriba {
+  transform: rotate(-90deg);
+}
+.icono--abajo {
+  transform: rotate(90deg);
+}
+.parada__hoy {
+  grid-area: hoy;
+}
+.sin-ubicacion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ruta__parada {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}

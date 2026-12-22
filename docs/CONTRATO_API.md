@@ -108,3 +108,21 @@ Reglas, ecuación y ejemplos en [`CAJA.md`](CAJA.md). Estados de `sesiones_caja`
 **Pagos tardíos.** En precierre entra lo creado hasta la hora del precierre; después de cerrada no entra nada. Un digital por verificar se puede aprobar o rechazar con la caja cerrada: si era a cuenta del negocio no afecta la caja; si era a cuenta del cobrador, rechazarlo puede reintegrarle lo que puso, sin tocar el arqueo y sin generar cargos (ver `CAJA.md`).
 
 **Cola del teléfono.** `movimientos_caja` y `precierre` se envían por RPC, en orden con pagos y gastos.
+
+## Etapa 6: mapa y orden de ruta (migración `20261222000900`)
+
+Reglas y límites en [`RECORRIDO.md`](RECORRIDO.md).
+
+`kuadra.rutas` suma `plan_visitas` (jsonb) y `plan_actualizado_en`. No se escriben directo; `descargar_ruta` los devuelve dentro de `ruta`.
+
+```
+plan_visitas = { "orden": [cliente_id], "base": { "nombre", "lat", "lng" } | null, "circuito": bool,
+                 "seleccion": { "fecha": "AAAA-MM-DD", "incluidos": [id], "excluidos": [id] } | null }
+```
+
+| RPC (schema `kuadra`) | Quién | Devuelve / efecto |
+|---|---|---|
+| `guardar_plan_ruta(p)` | admin, supervisor de la ruta, cobrador asignado | `p = {ruta_id, plan, cliente_en}` → `{guardado, plan, plan_actualizado_en}`. Gana el `cliente_en` más reciente (recortado a la hora del servidor); si el guardado es más nuevo devuelve `guardado: false` con el del servidor. Descarta en silencio los ids que no son clientes de esa ruta. Máximo 2.000 ids por lista, sin repetidos; `base.nombre` ≤ 80. |
+| `fijar_ubicacion_cliente(p_cliente_id, p_lat, p_lng)` | admin, supervisor; cobrador asignado solo si el cliente no tiene ubicación | idempotente con las mismas coordenadas; cobrador sobre un cliente ya ubicado: `42501` |
+
+**Cola del teléfono.** `plan_ruta` y `ubicacion_cliente` van por RPC, después de todo lo demás. Solo queda pendiente el último plan (y la última ubicación por cliente). Un rechazo no queda como registro rechazado: se descarta y se avisa en la página del mapa. `PGRST202` (función inexistente) se reintenta.

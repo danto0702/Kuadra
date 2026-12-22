@@ -33,6 +33,24 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,woff}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Mapa de fondo: lo que se va mirando queda en caché. No se precargan zonas.
+        runtimeCaching: [
+          {
+            // Estilo y TileJSON cambian con cada versión de las teselas.
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\/(styles\/.*|planet)$/,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'mapa-estilo', cacheableResponse: { statuses: [0, 200] } },
+          },
+          {
+            urlPattern: /^https:\/\/tiles\.openfreemap\.org\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mapa-teselas',
+              expiration: { maxEntries: 600, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],

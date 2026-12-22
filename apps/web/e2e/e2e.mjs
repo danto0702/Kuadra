@@ -8,6 +8,7 @@ import {
   URL_BASE,
 } from './comun.mjs';
 import { e2eCaja } from './caja.mjs';
+import { e2eMapa } from './mapa.mjs';
 
 const servidor = await iniciarServidor();
 const navegador = await abrirNavegador();
@@ -290,8 +291,8 @@ try {
   // ------------------------------------------- sin desbordamiento en PC
   await pagina.setViewportSize({ width: 1366, height: 800 });
   const lateral = pagina.getByRole('navigation', { name: 'Principal' }).getByRole('link');
-  await lateral.nth(8).waitFor();
-  assert.equal(await lateral.count(), 9);
+  await lateral.nth(9).waitFor();
+  assert.equal(await lateral.count(), 10);
   for (const ruta of ['/', '/cobros', '/clientes', '/gastos', '/mas']) {
     await pagina.evaluate((r) => {
       window.history.pushState({}, '', r);
@@ -318,7 +319,7 @@ try {
   );
   await sinDesbordamiento(pagina, 'hoja 1366');
   await pagina.keyboard.press('Escape');
-  ok('escritorio 1366x800: 9 destinos, páginas y hoja de cobro sin desbordamiento');
+  ok('escritorio 1366x800: 10 destinos, páginas y hoja de cobro sin desbordamiento');
 
   // ------------------------------------------- etapa 4: bandeja de verificación
   {
@@ -434,6 +435,7 @@ try {
   }
 
   await e2eCaja(navegador, ok, sinDesbordamiento);
+  await e2eMapa(navegador, ok, sinDesbordamiento);
 
   // Manifiesto instalable
   const manifiesto = await (await fetch(`${URL_BASE}/manifest.webmanifest`)).json();

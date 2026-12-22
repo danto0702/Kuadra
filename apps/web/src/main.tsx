@@ -8,6 +8,7 @@ import './styles/base.css';
 import './ui/ui.css';
 import './app/app.css';
 import './app/cobranza.css';
+import './app/mapa.css';
 import { App } from './app/App';
 import { aplicarTemaGuardado } from './app/tema';
 import { ProveedorApp } from './app/contexto';

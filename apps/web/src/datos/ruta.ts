@@ -1,9 +1,9 @@
-import { diasMora } from '@kuadra/dominio';
+import { aplicarOrden, diasMora } from '@kuadra/dominio';
 import { coincide, textoBusqueda } from './busqueda';
 import { hoyISO } from './reloj';
 import { cuotasConPendientes, pagoVigente, saldoDe } from './saldo';
 import type { CuotaVista } from './saldo';
-import type { ClienteLocal, Credito, Cuota, PagoLocal } from './tipos';
+import type { ClienteLocal, Credito, Cuota, PagoLocal, PlanVisitas } from './tipos';
 
 export type EstadoFila = 'cobrado' | 'por-verificar' | 'mora' | 'parcial' | null;
 
@@ -26,6 +26,8 @@ export interface FilaRuta {
   estado: EstadoFila;
   /** Texto en el que busca la búsqueda instantánea. */
   texto: string;
+  /** Número de parada de hoy según el orden guardado; null sin orden o si no se visita hoy. */
+  parada: number | null;
 }
 
 export interface ResumenRuta {
@@ -42,6 +44,32 @@ export interface EntradaRuta {
   hoy: string;
   sesionCajaId: string | null;
   diasGracia?: number;
+  /** Si trae un orden, las paradas de hoy van primero y numeradas. */
+  plan?: PlanVisitas | null;
+}
+
+/** Se visita hoy sin que nadie lo marque: por cobrar, o ya cobrado hoy en la calle. */
+export function visitaPorDefecto(f: FilaRuta): boolean {
+  return f.porCobrarHoy || f.pagosHoy.some((p) => p.origen !== 'oficina');
+}
+
+/** Paradas de hoy en el orden guardado; las que no estaban en él quedan al final. */
+export function paradasDeHoy(
+  filas: readonly FilaRuta[],
+  plan: PlanVisitas | null | undefined,
+  hoy: string,
+): FilaRuta[] {
+  const sel = plan?.seleccion?.fecha === hoy ? plan.seleccion : null;
+  const incluidos = new Set(sel?.incluidos);
+  const excluidos = new Set(sel?.excluidos);
+  const porId = new Map(
+    filas
+      .filter(
+        (f) => !excluidos.has(f.cliente.id) && (visitaPorDefecto(f) || incluidos.has(f.cliente.id)),
+      )
+      .map((f) => [f.cliente.id, f]),
+  );
+  return aplicarOrden([...porId.keys()], plan?.orden ?? []).map((id) => porId.get(id)!);
 }
 
 export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: ResumenRuta } {
@@ -121,6 +149,7 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
       pagosHoy,
       estado,
       texto: textoBusqueda(cliente),
+      parada: null,
     };
   });
 
@@ -133,8 +162,16 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
     return na.localeCompare(nb, 'es');
   });
 
+  let ordenadas = filas;
+  if (e.plan?.orden.length) {
+    const paradas = paradasDeHoy(filas, e.plan, e.hoy);
+    const enRuta = new Set(paradas);
+    paradas.forEach((f, i) => (f.parada = i + 1));
+    ordenadas = [...paradas, ...filas.filter((f) => !enRuta.has(f))];
+  }
+
   return {
-    filas,
+    filas: ordenadas,
     resumen: {
       cobrado: cobradoTotal,
       esperado: exigibleTotal + cobradoTotal,

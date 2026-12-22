@@ -8,3 +8,4 @@ export * from './fifo';
 export * from './mora';
 export * from './renovacion';
 export * from './caja';
+export * from './recorrido';

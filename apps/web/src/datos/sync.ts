@@ -11,7 +11,10 @@ import type {
   ItemOutbox,
   NovedadesRuta,
   PagoLocal,
+  PlanLocal,
+  RespuestaPlan,
 } from './tipos';
+import { esDeMapa } from './tipos';
 
 export const MENSAJE_REFERENCIA_DUPLICADA = 'Referencia ya registrada';
 const ESPERA_BASE_MS = 2_000;
@@ -112,10 +115,11 @@ export class Sincronizador {
     }
     this.poner('sincronizando');
     try {
-      await this.subirCola(opc.forzar ?? false, r);
+      const reintentosMapa = await this.subirCola(opc.forzar ?? false, r);
       if (r.sesionInvalida) return r;
       // Si algo falló por red/5xx no se descarga: el estado local sigue siendo el más fresco.
-      if (r.reintentos === 0 && (r.subidos > 0 || r.rechazados > 0 || opc.descargar)) {
+      // Lo del mapa no cuenta: la descarga conserva lo que siga pendiente.
+      if (r.reintentos === reintentosMapa && (r.subidos > 0 || r.rechazados > 0 || opc.descargar)) {
         await this.descargar(r);
       }
       this.poner(r.reintentos > 0 ? 'error' : 'inactivo');
@@ -138,24 +142,46 @@ export class Sincronizador {
   }
 
   // ------------------------------------------------------------ fase 1 (JSON)
-  private async subirCola(forzar: boolean, r: ResultadoSync): Promise<void> {
+  /**
+   * Primero el dinero y lo demás; al final los cambios del mapa, para que nunca frenen un pago.
+   * Devuelve cuántos reintentos corresponden al mapa.
+   */
+  private async subirCola(forzar: boolean, r: ResultadoSync): Promise<number> {
     const pendientes = await this.db.outbox.where('estado').equals('pendiente').sortBy('seq');
-    for (const item of pendientes) {
+    const resto = pendientes.filter((i) => !esDeMapa(i.tabla));
+    if (!(await this.subirGrupo(resto, forzar, r))) return 0;
+    const antes = r.reintentos;
+    await this.subirGrupo(
+      pendientes.filter((i) => esDeMapa(i.tabla)),
+      forzar,
+      r,
+    );
+    return r.reintentos - antes;
+  }
+
+  /** false si hubo que detenerse (reintento o sesión inválida). */
+  private async subirGrupo(
+    grupo: ItemOutbox[],
+    forzar: boolean,
+    r: ResultadoSync,
+  ): Promise<boolean> {
+    for (const item of grupo) {
       if (!forzar && item.proximo_intento > this.reloj.ahora()) {
         r.reintentos += 1; // aún en espera: tampoco se salta el orden
-        break;
+        return false;
       }
       const resultado = await this.subirItem(item);
       if (resultado === 'subido') r.subidos += 1;
       else if (resultado === 'rechazado') r.rechazados += 1;
       else if (resultado === 'reintento') {
         r.reintentos += 1;
-        break; // probablemente no hay red: se conserva el orden y se espera
+        return false; // probablemente no hay red: se conserva el orden y se espera
       } else {
         this.invalidar(r);
-        return;
+        return false;
       }
     }
+    return true;
   }
 
   private async subirItem(
@@ -173,7 +199,8 @@ export class Sincronizador {
         }
         return 'invalida';
       }
-      if (err.transitorio) {
+      // PGRST202: el servidor aún no tiene las funciones del mapa; se conserva el cambio.
+      if (err.transitorio || (esDeMapa(item.tabla) && err.codigo === 'PGRST202')) {
         const intentos = item.intentos + 1;
         await this.db.outbox.update(item.seq as number, {
           intentos,
@@ -185,7 +212,8 @@ export class Sincronizador {
         });
         return 'reintento';
       }
-      await this.marcar(item, 'rechazado', mensajeRechazo(item, err));
+      if (esDeMapa(item.tabla)) await this.descartarDeMapa(item, err);
+      else await this.marcar(item, 'rechazado', mensajeRechazo(item, err));
       return 'rechazado';
     }
     // ¿Se deshizo el cobro mientras viajaba? Entonces el servidor ya lo tiene: se anula.
@@ -215,11 +243,49 @@ export class Sincronizador {
         p_id,
         p_creado_en,
       });
+    } else if (item.tabla === 'plan_ruta') {
+      const { ruta_id, plan, cliente_en } = item.fila;
+      const res = (await this.api.rpc('guardar_plan_ruta', {
+        p: { ruta_id, plan, cliente_en },
+      })) as RespuestaPlan | null;
+      if (res?.guardado === false) await this.tomarPlanDelServidor(item, res);
+    } else if (item.tabla === 'ubicacion_cliente') {
+      const { cliente_id, p_lat, p_lng } = item.fila;
+      await this.api.rpc('fijar_ubicacion_cliente', { p_cliente_id: cliente_id, p_lat, p_lng });
     } else if (item.tabla === 'movimientos_caja') {
       await this.api.rpc('registrar_movimiento_caja', { p: item.fila });
     } else {
       await this.api.insertar(item.tabla, [item.fila]);
     }
+  }
+
+  private async tomarPlanDelServidor(item: ItemOutbox, res: RespuestaPlan): Promise<void> {
+    await this.db.transaction('rw', [this.db.outbox, this.db.meta], async () => {
+      // Si mientras viajaba se guardó otro, ese todavía tiene que enviarse.
+      if (!(await this.db.outbox.get(item.seq as number))) return;
+      await this.db.guardarMeta(
+        'plan_ruta',
+        res.plan
+          ? ({ plan: res.plan, actualizado_en: res.plan_actualizado_en } satisfies PlanLocal)
+          : null,
+      );
+      await this.avisarEnMapa('Había un orden más reciente guardado: se usa ese.');
+    });
+  }
+
+  /** Un rechazo del mapa no queda como registro rechazado: se avisa en la página del mapa. */
+  private async descartarDeMapa(item: ItemOutbox, err: ErrorApi): Promise<void> {
+    await this.db.transaction('rw', [this.db.outbox, this.db.meta], async () => {
+      if (!(await this.db.outbox.get(item.seq as number))) return;
+      await this.db.outbox.delete(item.seq as number);
+      const que = item.tabla === 'plan_ruta' ? 'el cambio de la ruta' : 'la ubicación';
+      await this.avisarEnMapa(`El servidor no aceptó ${que}: ${err.message}`);
+    });
+  }
+
+  private async avisarEnMapa(texto: string): Promise<void> {
+    const avisos = (await this.db.leerMeta<string[]>('avisos_mapa')) ?? [];
+    if (!avisos.includes(texto)) await this.db.guardarMeta('avisos_mapa', [...avisos, texto]);
   }
 
   private async marcar(item: ItemOutbox, estado: 'subido' | 'rechazado', mensaje?: string) {
@@ -330,11 +396,13 @@ export class Sincronizador {
     document.addEventListener('visibilitychange', alVolver);
     const reloj = window.setInterval(() => {
       void Promise.all([
-        this.db.outbox.where('estado').equals('pendiente').count(),
+        this.db.outbox.where('estado').equals('pendiente').toArray(),
         this.db.fotos.where('estado').equals('pendiente').count(),
       ]).then(([registros, fotos]) => {
-        if (registros + fotos > 0) void this.sincronizar();
-        else if (document.visibilityState === 'visible') void this.revisarNovedades();
+        if (registros.length + fotos > 0) void this.sincronizar();
+        // Un cambio del mapa que sigue en cola no apaga el sondeo de la oficina.
+        const soloMapa = fotos === 0 && registros.every((i) => esDeMapa(i.tabla));
+        if (soloMapa && document.visibilityState === 'visible') void this.revisarNovedades();
       });
     }, intervaloMs);
     return () => {
@@ -364,6 +432,29 @@ export async function reemplazarEstado(db: KuadraDB, d: DescargaRuta): Promise<v
     await db.clientes.bulkPut(d.clientes.map((c) => prepararCliente(c)));
     const ids = new Set(d.clientes.map((c) => c.id));
     await db.clientes.bulkPut(locales.filter((c) => !ids.has(c.id)));
+    // Ubicaciones fijadas aquí y aún sin enviar.
+    for (const i of enCola) {
+      if (i.tabla !== 'ubicacion_cliente' || i.estado !== 'pendiente') continue;
+      await db.clientes.update(String(i.fila.cliente_id), {
+        lat: Number(i.fila.p_lat),
+        lng: Number(i.fila.p_lng),
+      });
+    }
+    // Plan de visitas: el pendiente de este teléfono manda. Si la ruta descargada no trae la
+    // columna (servidor sin la migración), se deja el local.
+    const ruta = d.ruta as Record<string, unknown>;
+    const planSinEnviar = enCola.some((i) => i.tabla === 'plan_ruta' && i.estado === 'pendiente');
+    if ('plan_visitas' in ruta && !planSinEnviar) {
+      await db.guardarMeta(
+        'plan_ruta',
+        ruta.plan_visitas
+          ? {
+              plan: ruta.plan_visitas,
+              actualizado_en: (ruta.plan_actualizado_en as string | null) ?? null,
+            }
+          : null,
+      );
+    }
 
     await db.creditos.clear();
     await db.creditos.bulkPut(d.creditos);

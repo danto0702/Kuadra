@@ -17,6 +17,7 @@ export const DESTINOS_PRINCIPALES: Destino[] = [
 /** Destinos que en móvil viven dentro de "Más". */
 export const DESTINOS_SECUNDARIOS: Destino[] = [
   { ruta: '/clientes', etiqueta: 'Clientes', icono: 'people' },
+  { ruta: '/mapa', etiqueta: 'Mapa', icono: 'map' },
   { ruta: '/gastos', etiqueta: 'Gastos', icono: 'doc' },
   { ruta: '/verificacion', etiqueta: 'Verificación', icono: 'check', soloGestion: true },
   { ruta: '/reportes', etiqueta: 'Reportes', icono: 'chart' },

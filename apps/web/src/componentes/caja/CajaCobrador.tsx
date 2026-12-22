@@ -15,6 +15,7 @@ import type { CajaCerrada, CuentaCobrador, SesionCajaServidor } from '../../dato
 import { Boton, CampoTexto, CifraPesos, Hoja, Icono, Tarjeta, TecladoNumerico } from '../../ui';
 import { pesos } from '@kuadra/dominio';
 import { Diferencia, Ecuacion, MovimientosCuenta, Saldo } from './comunes';
+import { esDeMapa } from '../../datos/tipos';
 
 /** La caja del cobrador: todo funciona sin señal con lo guardado en el teléfono. */
 export function CajaCobrador() {
@@ -64,7 +65,12 @@ function CajaAbierta({ caja }: { caja: SesionCajaServidor }) {
   const ciego = caja.arqueo_ciego ?? config.arqueo_ciego === true;
   const datos = useLiveQuery(() => cajaLocal(db, caja), [db, caja]);
   const porEnviar = useLiveQuery(
-    () => db.outbox.where('estado').equals('pendiente').count(),
+    () =>
+      db.outbox
+        .where('estado')
+        .equals('pendiente')
+        .filter((i) => !esDeMapa(i.tabla))
+        .count(),
     [db],
     0,
   );
