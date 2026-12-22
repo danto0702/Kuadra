@@ -49,6 +49,6 @@ Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas.
 | 3 | App del cobrador offline: ruta, cobro en ≤3 toques, mixto, gastos, novedades | Jornada en modo avión sincroniza sin duplicados | Hecha: probada contra el servidor real (acceso con PIN, bloqueo, permisos, ruta, cobro offline sincronizado, anulación, referencia duplicada, cierre de sesiones) |
 | 4 | Bandeja de verificación (triage) y reversión | 30 comprobantes en <1 min con teclado | Hecha: desplegada y probada contra el servidor real (bandeja, alertas, fotos en Storage, rechazo que restaura el saldo, pagos de oficina, entrada con correo) |
 | 5 | Cierre de caja, arqueo ciego, congelamiento | Ítems de caja del checklist verificados | Hecha: desplegada y probada contra el servidor real (apertura, topes de gasto, entregas, precierre, arqueo ciego, cierre con faltante, reintegro tras el cierre) |
-| 6 | Mapa y orden de ruta | Reordenar en mapa actualiza la lista | Lista, pendiente aplicar en el servidor (`docs/RECORRIDO.md`) |
+| 6 | Mapa y orden de ruta | Reordenar en mapa actualiza la lista | Hecha: desplegada y probada contra el servidor real (orden compartido, permisos, ubicación de clientes) y con el mapa real de OpenFreeMap (`docs/RECORRIDO.md`) |
 | 7 | KPIs, exportación Excel/CSV/PDF, comprobantes WhatsApp/PDF | Exportación completa de cartera | Pendiente |
 | 8 | SaaS: planes, suscripciones, SuperAdmin, servicios adicionales | Alta de organización de punta a punta | Pendiente |
