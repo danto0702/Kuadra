@@ -118,3 +118,44 @@ describe('oficina y rechazos', () => {
     expect((await db.pagos.toArray()).filter((p) => p.origen === 'oficina')).toHaveLength(1);
   });
 });
+
+describe('rechazo con la caja cerrada', () => {
+  async function abrirRechazo(rol: 'admin' | 'supervisor' = 'admin') {
+    const m = await montarConSesion('/verificacion', {
+      api: { bandeja: 6, bandejaCajaCerrada: true, rol },
+    });
+    await bandeja();
+    // El segundo comprobante ficticio entró a la cuenta del cobrador (caja de ayer, cuadrada).
+    await userEvent.keyboard('jr');
+    return { ...m, hoja: await screen.findByRole('dialog') };
+  }
+
+  it('propone el reintegro y el administrador lo confirma', async () => {
+    const { db, hoja } = await abrirRechazo();
+    await within(hoja).findByText(/Se propone un reintegro de \$ 5\.000/);
+    await userEvent.keyboard('1');
+    await screen.findByText('Quedan 6');
+    expect((await db.decisiones.toArray())[0]).toMatchObject({ reintegro: 5000 });
+  });
+
+  it('sin movimiento exige motivo y los números del motivo no disparan el rechazo', async () => {
+    const { db, hoja } = await abrirRechazo();
+    await userEvent.click(await within(hoja).findByLabelText('Sin movimiento'));
+    const motivo = within(hoja).getByRole('button', { name: /No ingresó al banco/ });
+    expect(motivo).toBeDisabled();
+    await userEvent.type(within(hoja).getByLabelText('Por qué no se reintegra'), 'Caso 1');
+    expect(await db.decisiones.count()).toBe(0);
+    await userEvent.click(motivo);
+    await screen.findByText('Quedan 6');
+    expect((await db.decisiones.toArray())[0]).toMatchObject({
+      reintegro: 0,
+      motivo_sin_reintegro: 'Caso 1',
+    });
+  });
+
+  it('el supervisor no puede confirmar un reintegro', async () => {
+    const { hoja } = await abrirRechazo('supervisor');
+    await within(hoja).findByText(/lo debe hacer un administrador/);
+    expect(within(hoja).getByRole('button', { name: /No ingresó al banco/ })).toBeDisabled();
+  });
+});

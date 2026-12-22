@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { Shell } from './Shell';
 import { useApp } from './contexto';
 import { PaginaRuta } from '../pages/PaginaRuta';
+import { PaginaCaja } from '../pages/PaginaCaja';
 import { PaginaMas } from '../pages/PaginaMas';
 import { PaginaPendiente } from '../pages/PaginaPendiente';
 import { PaginaDisenio } from '../pages/PaginaDisenio';
@@ -28,17 +29,7 @@ export function App() {
       <Route element={<Shell />}>
         <Route index element={<PaginaRuta />} />
         <Route path="cobros" element={<PaginaCobros />} />
-        <Route
-          path="caja"
-          element={
-            <PaginaPendiente
-              titulo="Caja"
-              icono="dash"
-              etapa={5}
-              frase="Aquí cerrarás la jornada y cuadrarás lo que recogiste con lo que entregas."
-            />
-          }
-        />
+        <Route path="caja" element={<PaginaCaja />} />
         <Route path="mas" element={<PaginaMas />} />
         <Route path="clientes" element={<PaginaClientes />} />
         <Route path="clientes/nuevo" element={<PaginaClienteNuevo />} />

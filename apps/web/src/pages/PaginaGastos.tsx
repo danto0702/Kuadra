@@ -5,7 +5,12 @@ import { useApp } from '../app/contexto';
 import { useRuta } from '../app/useRuta';
 import { aEntero, pesosTxt } from '../datos/formato';
 import { comprimirFoto } from '../datos/imagen';
-import { CATEGORIAS_GASTO, MENSAJE_CAJA_CERRADA, registrarGasto } from '../datos/operaciones';
+import {
+  CATEGORIAS_GASTO,
+  MENSAJE_CAJA_CERRADA,
+  MENSAJE_PRECIERRE,
+  registrarGasto,
+} from '../datos/operaciones';
 import { obtenerUbicacion } from '../datos/ubicacion';
 import { Boton, CampoTexto, Icono, Tarjeta } from '../ui';
 
@@ -67,6 +72,12 @@ export function PaginaGastos() {
           <span>{MENSAJE_CAJA_CERRADA}</span>
         </p>
       ) : null}
+      {caja?.estado === 'precerrada' ? (
+        <p className="banner" role="status">
+          <Icono id="lock" />
+          <span>{MENSAJE_PRECIERRE}</span>
+        </p>
+      ) : null}
       <form className="formulario" onSubmit={(e) => void guardar(e)} noValidate>
         <fieldset className="opciones opciones--fila">
           <legend className="campo__etiqueta">Categoría</legend>
@@ -122,7 +133,7 @@ export function PaginaGastos() {
             {aviso}
           </p>
         ) : null}
-        <Boton type="submit" cargando={guardando} disabled={!caja}>
+        <Boton type="submit" cargando={guardando} disabled={!caja || caja.estado === 'precerrada'}>
           Guardar gasto
         </Boton>
       </form>

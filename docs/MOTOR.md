@@ -5,6 +5,7 @@ Código puro, sin dependencias de runtime, en `packages/dominio/src`. Reglas gen
 - Dinero en **enteros** (pesos COP). Tasas en **puntos básicos** enteros (100 bp = 1 %).
 - Fechas como `'YYYY-MM-DD'` con aritmética de días en **UTC** (`fechas.ts`); nunca zona horaria local.
 - Redondeo **half-up** al peso: `redondeoMedio(num, den) = piso((2·num + den) / (2·den))`.
+- Los cálculos intermedios del plan usan BigInt. Si el total del crédito supera el entero seguro (2^53 − 1) se rechaza con un `RangeError` descriptivo.
 - La responsabilidad de que las tasas configuradas cumplan la ley (usura) es del cliente que configura el servicio.
 
 ## 1. Festivos (`festivos.ts`)
@@ -44,7 +45,7 @@ Ejemplo: 100.000 al 20 % (2000 bp), 24 cuotas diarias → interés 20.000, total
 Ejemplo: 1.000.000, 3 % por periodo, 4 cuotas → 280.000, 272.500, 265.000, 257.500; interés 75.000.
 
 ### cuota_fija (sistema francés)
-`tasaBp` por periodo, `i = b/10000`. Cuota exacta `C = P·i / (1 − (1+i)^−n)`, calculada con **BigInt racional**: `C = P·b·(D+b)^n / (D·((D+b)^n − D^n))`, con `D = 10000` (si `b = 0`, `C = P/n`). Se redondea half-up y se simula la amortización con interés redondeado por periodo; la última cuota = saldo restante + su interés (absorbe el error de redondeo). Si la última saliera ≤ 0 (capitales muy pequeños con muchas cuotas) se reduce la cuota base hasta que sea > 0.
+`tasaBp` por periodo, `i = b/10000`. Cuota exacta `C = P·i / (1 − (1+i)^−n)`, calculada con **BigInt racional**: `C = P·b·(D+b)^n / (D·((D+b)^n − D^n))`, con `D = 10000` (si `b = 0`, `C = P/n`). Se redondea half-up y se simula la amortización con interés redondeado por periodo; la última cuota = saldo restante + su interés (absorbe el error de redondeo). Si la cuota redondeada agota el saldo antes de la última (tasas altas con muchos periodos, o capitales muy pequeños), se usa la **mayor** cuota entera que deja la última > 0 (bisección). En esos casos extremos la última cuota concentra casi todo el capital.
 Ejemplo: 1.000.000, 3 % por periodo, 4 cuotas → 4 cuotas de 269.027 (total 1.076.108).
 
 ### abono_libre

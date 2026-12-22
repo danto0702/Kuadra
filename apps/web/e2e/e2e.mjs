@@ -7,6 +7,7 @@ import {
   tecleaPin,
   URL_BASE,
 } from './comun.mjs';
+import { e2eCaja } from './caja.mjs';
 
 const servidor = await iniciarServidor();
 const navegador = await abrirNavegador();
@@ -431,6 +432,8 @@ try {
     ok('bandeja móvil 390x844: apilada, sin desbordamiento, botones >= 48 px');
     await movil.close();
   }
+
+  await e2eCaja(navegador, ok, sinDesbordamiento);
 
   // Manifiesto instalable
   const manifiesto = await (await fetch(`${URL_BASE}/manifest.webmanifest`)).json();

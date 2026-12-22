@@ -1,3 +1,4 @@
+import { MENSAJE_PRECIERRE } from '../datos/operaciones';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { HojaCobro } from '../componentes/HojaCobro';
@@ -116,6 +117,12 @@ export function PaginaRuta() {
         </div>
       </div>
 
+      {caja?.estado === 'precerrada' ? (
+        <p className="banner" role="status">
+          <Icono id="lock" />
+          <span>{MENSAJE_PRECIERRE}</span>
+        </p>
+      ) : null}
       {!cargando && !caja ? (
         <p className="banner" role="alert">
           <Icono id="alert" />
@@ -173,7 +180,7 @@ export function PaginaRuta() {
           <FilaCliente
             key={f.cliente.id}
             fila={f}
-            puedeCobrar={caja !== null}
+            puedeCobrar={caja !== null && caja.estado !== 'precerrada'}
             onCobrar={setCobrando}
           />
         ))}

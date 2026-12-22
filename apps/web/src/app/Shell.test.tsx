@@ -31,7 +31,7 @@ describe('Shell en móvil', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Caja' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Caja' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Ruta' })).not.toHaveAttribute('aria-current');
-    expect(screen.getByText('Disponible en la etapa 5')).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Cajas por ruta' })).toBeInTheDocument();
   });
 
   it('ofrece saltar al contenido', async () => {

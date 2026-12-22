@@ -81,3 +81,30 @@ Admin o supervisor de la ruta. `p = { id, org_id, credito_id, metodo: 'efectivo'
 - La fila sube primero y la foto después (fase 2, con reintento). El pago lleva `comprobante_path` y el gasto `foto_recibo_path` desde la inserción.
 - Lectura con `createSignedUrl` (10 min).
 - `organizaciones.config.foto_comprobante_obligatoria = true` obliga la foto en cobros digitales (validación de la app).
+
+## Etapa 5: caja (migración `20261222000800`)
+
+Reglas, ecuación y ejemplos en [`CAJA.md`](CAJA.md). Estados de `sesiones_caja`: `abierta`, `precerrada`, `cerrada`. Los errores de regla usan `P0001` o `55000`; la app no los reintenta.
+
+| RPC (schema `kuadra`) | Quién | Devuelve / efecto |
+|---|---|---|
+| `abrir_caja(p_ruta_id, p_base = 0, p_fecha = null)` | admin, supervisor | `{sesion_id, ruta_id, fecha, estado, base_inicial, creada}`; idempotente |
+| `abrir_cajas_del_dia(p_org_id, p_bases, p_fecha = null)` | admin, supervisor | `p_bases = [{ruta_id, base}]`; todo o nada |
+| `registrar_movimiento_caja(p)` | inyección: admin, supervisor; entrega parcial: también el cobrador | `p = {id, sesion_caja_id, tipo, monto, nota?, client_created_at?, dispositivo_id?, lat?, lng?}` → uuid; idempotente por `id`. La del cobrador queda `por_confirmar` |
+| `confirmar_entrega(p_movimiento_id, p_recibida, p_motivo)` | admin, supervisor | motivo obligatorio si no se recibió |
+| `precerrar_caja(p_sesion_id, p_efectivo_declarado, p_id, p_creado_en = null)` | cobrador de la sesión | `{sesion_id, estado, efectivo_declarado}` y, solo sin arqueo ciego, `esperado` (`diferencia` solo si ya está cerrada); idempotente por `p_id` |
+| `resumen_caja(p_sesion_id)` | gestión de la ruta o su cobrador | términos, `esperado`, `declarado`, `contado`, `diferencia`, `pendientes`, `informativos`, `gastos`, `movimientos`. Cobrador con arqueo ciego y caja sin cerrar: solo `sesion`, `oculto`, `declarado` |
+| `panel_cajas(p_org_id, p_fecha = null)` | admin, supervisor | todas las rutas del día, con cajas anteriores sin cerrar |
+| `cerrar_caja(p_sesion_id, p_efectivo_contado, p_tratamiento, p_nota)` | admin, supervisor | `{sesion_id, esperado, contado, diferencia, tratamiento, cargo_id}` |
+| `cerrar_sesion_caja(p_sesion_id, p_efectivo_contado)` | compatibilidad | faltante → `descuento_cobrador`; sobrante → nota automática |
+| `resolver_gasto(p_gasto_id, p_aprobar)` | admin, supervisor | ya existía |
+| `cuentas_cobradores(p_org_id)` | gestión; el cobrador ve la suya | `[{cobrador_id, nombre, saldo, movimientos}]` |
+| `registrar_abono_cobrador(p)` | admin | `p = {id, org_id, cobrador_id, origen, monto, motivo}`, `origen` = `abono_cobrador`, `condonacion` o `cargo_manual`; idempotente |
+| `proponer_reintegro(p_pago_id)` | admin, supervisor | `{aplica, reintegro, monto, faltante, justificado, tratamiento}` |
+| `verificar_pago(p_pago_id, p_aprobar, p_motivo, p_reintegro = null, p_motivo_sin_reintegro = null)` | admin, supervisor | reemplaza la firma de tres parámetros. Al rechazar con `reintegro > 0` (solo admin): `p_reintegro` = el valor propuesto, o `0` con `p_motivo_sin_reintegro`. Sin confirmación: `22023`; valor distinto: `P0001` |
+
+`descargar_ruta` agrega `sesion_abierta` (también en precierre, sin esperado), `movimientos_sesion`, `gastos_sesion`, `sesion_cerrada` (la de hoy) y `tope_gasto`.
+
+**Pagos tardíos.** En precierre entra lo creado hasta la hora del precierre; después de cerrada no entra nada. Un digital por verificar se puede aprobar o rechazar con la caja cerrada: si era a cuenta del negocio no afecta la caja; si era a cuenta del cobrador, rechazarlo puede reintegrarle lo que puso, sin tocar el arqueo y sin generar cargos (ver `CAJA.md`).
+
+**Cola del teléfono.** `movimientos_caja` y `precierre` se envían por RPC, en orden con pagos y gastos.

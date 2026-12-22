@@ -29,38 +29,43 @@ export interface Plan {
 }
 
 const BP = 10_000;
+const BP_BIG = BigInt(BP);
+const MAX_PESOS = BigInt(Number.MAX_SAFE_INTEGER);
 
 /** Cociente num/den redondeado half-up (enteros no negativos, den > 0). */
 export function redondeoMedio(num: number, den: number): number {
   return Math.floor((2 * num + den) / (2 * den));
 }
 
+// Los cálculos intermedios van en BigInt: capital·bp y los saldos pueden pasar de 2^53.
+// Solo se vuelve a number al final, después de comprobar que el total es un entero seguro.
 function redondeoMedioBig(num: bigint, den: bigint): bigint {
   return (2n * num + den) / (2n * den);
 }
 
-function interesPorBp(base: number, bp: number): number {
-  return redondeoMedio(base * bp, BP);
+function interesPorBp(base: bigint, bp: bigint): bigint {
+  return redondeoMedioBig(base * bp, BP_BIG);
 }
 
 /** Reparto de `total` en n cuotas enteras; el residuo va a la última. */
-function repartoIgual(total: number, n: number): number[] {
-  let base = redondeoMedio(total, n);
-  if (total - (n - 1) * base <= 0) base = Math.floor(total / n);
-  if (base <= 0) {
+function repartoIgual(total: bigint, n: number): bigint[] {
+  const nb = BigInt(n);
+  let base = redondeoMedioBig(total, nb);
+  if (total - (nb - 1n) * base <= 0n) base = total / nb;
+  if (base <= 0n) {
     throw new RangeError(`El total (${total}) es demasiado pequeño para ${n} cuotas`);
   }
-  const v = new Array<number>(n).fill(base);
-  v[n - 1] = total - (n - 1) * base;
+  const v = new Array<bigint>(n).fill(base);
+  v[n - 1] = total - (nb - 1n) * base;
   return v;
 }
 
-function planSaldoInsoluto(capital: number, bp: number, n: number): number[] {
-  const abono = Math.floor(capital / n);
-  if (abono <= 0)
+function planSaldoInsoluto(capital: bigint, bp: bigint, n: number): bigint[] {
+  const abono = capital / BigInt(n);
+  if (abono <= 0n)
     throw new RangeError(`El capital (${capital}) es demasiado pequeño para ${n} cuotas`);
   let saldo = capital;
-  const v: number[] = [];
+  const v: bigint[] = [];
   for (let i = 0; i < n; i++) {
     const interes = interesPorBp(saldo, bp);
     const cap = i === n - 1 ? saldo : abono;
@@ -71,54 +76,92 @@ function planSaldoInsoluto(capital: number, bp: number, n: number): number[] {
 }
 
 /** Cuota francesa exacta (racional) redondeada half-up. */
-function cuotaFrancesa(capital: number, bp: number, n: number): number {
-  if (bp === 0) return redondeoMedio(capital, n);
-  const D = BigInt(BP);
-  const b = BigInt(bp);
-  const f = D + b;
+function cuotaFrancesa(capital: bigint, bp: bigint, n: number): bigint {
+  if (bp === 0n) return redondeoMedioBig(capital, BigInt(n));
+  const f = BP_BIG + bp;
   const fn = f ** BigInt(n);
-  const dn = D ** BigInt(n);
-  return Number(redondeoMedioBig(BigInt(capital) * b * fn, D * (fn - dn)));
+  const dn = BP_BIG ** BigInt(n);
+  return redondeoMedioBig(capital * bp * fn, BP_BIG * (fn - dn));
 }
 
-function simularFrancesa(capital: number, bp: number, n: number, cuota: number): number[] {
+/**
+ * Amortiza con la cuota dada. Devuelve null si esa cuota agota el saldo antes de tiempo
+ * (la última cuota quedaría <= 0).
+ */
+function simularFrancesa(capital: bigint, bp: bigint, n: number, cuota: bigint): bigint[] | null {
   let saldo = capital;
-  const v: number[] = [];
+  const v: bigint[] = [];
   for (let i = 0; i < n - 1; i++) {
     saldo -= cuota - interesPorBp(saldo, bp);
+    if (saldo <= 0n) return null;
     v.push(cuota);
   }
   v.push(saldo + interesPorBp(saldo, bp));
   return v;
 }
 
-function planCuotaFija(capital: number, bp: number, n: number): number[] {
-  let cuota = cuotaFrancesa(capital, bp, n);
-  for (;;) {
-    if (cuota <= 0) throw new RangeError('No se pudo generar un plan de cuota fija válido');
-    const v = simularFrancesa(capital, bp, n, cuota);
-    const ultima = v[n - 1] as number;
-    if (ultima > 0) return v;
-    cuota -= Math.max(1, Math.ceil((1 - ultima) / Math.max(1, n - 1)));
+/**
+ * Usa la cuota francesa redondeada. Con tasas altas y muchos periodos, el peso que se redondea
+ * se compone en cada periodo y puede agotar el saldo antes de la última cuota; en ese caso se
+ * toma la MAYOR cuota que deja la última > 0. El saldo final decrece al subir la cuota, así que
+ * se busca por bisección.
+ */
+function planCuotaFija(capital: bigint, bp: bigint, n: number): bigint[] {
+  const francesa = cuotaFrancesa(capital, bp, n);
+  if (francesa > 0n) {
+    const directo = simularFrancesa(capital, bp, n, francesa);
+    if (directo) return directo;
   }
+  let mejor: bigint[] | null = null;
+  let min = 1n;
+  let max = francesa - 1n;
+  while (min <= max) {
+    const medio = (min + max) / 2n;
+    const v = simularFrancesa(capital, bp, n, medio);
+    if (v) {
+      mejor = v;
+      min = medio + 1n;
+    } else {
+      max = medio - 1n;
+    }
+  }
+  if (!mejor) {
+    throw new RangeError(`El capital (${capital}) es demasiado pequeño para ${n} cuotas`);
+  }
+  return mejor;
 }
 
-function aplicarRedondeo(valores: number[], r: number): number[] {
+function aplicarRedondeo(valores: bigint[], r: number): bigint[] {
   if (!Number.isInteger(r) || r < 1)
     throw new RangeError(`redondearA debe ser un entero >= 1: ${r}`);
   if (r === 1) return valores;
+  const rb = BigInt(r);
   const n = valores.length;
-  const total = valores.reduce((a, b) => a + b, 0);
-  const out = valores.map((v) => Math.ceil(v / r) * r);
-  out[n - 1] = 0;
-  const ultima = total - out.reduce((a, b) => a + b, 0);
-  if (ultima <= 0) {
+  const total = sumarTodo(valores);
+  const out = valores.map((v) => ((v + rb - 1n) / rb) * rb);
+  out[n - 1] = 0n;
+  const ultima = total - sumarTodo(out);
+  if (ultima <= 0n) {
     throw new RangeError(
       `El redondeo a ${r} deja la última cuota en ${ultima}; use un redondeo menor o menos cuotas`,
     );
   }
   out[n - 1] = ultima;
   return out;
+}
+
+function sumarTodo(valores: bigint[]): bigint {
+  return valores.reduce((a, b) => a + b, 0n);
+}
+
+/** Rechaza con un mensaje claro los planes cuyo total no se puede representar con exactitud. */
+function verificarTotal(total: bigint): void {
+  if (total > MAX_PESOS) {
+    throw new RangeError(
+      'El total del crédito supera el máximo de pesos que se puede calcular con exactitud; ' +
+        'reduzca el capital, la tasa o el número de cuotas',
+    );
+  }
 }
 
 export function generarPlan(e: EntradaPlan): Plan {
@@ -133,32 +176,37 @@ export function generarPlan(e: EntradaPlan): Plan {
   const n = e.numCuotas;
   const ultimoVenc = vencimientos[n - 1] as FechaISO;
 
-  let valores: number[];
+  const capitalBig = BigInt(capital);
+  const bp = BigInt(e.tasaBp);
+  let valores: bigint[];
   if (e.modalidad === 'abono_libre') {
-    const interes = interesPorBp(capital, e.tasaBp);
+    const total = capitalBig + interesPorBp(capitalBig, bp);
+    verificarTotal(total);
     return {
-      interesTotal: pesos(interes),
-      total: pesos(capital + interes),
-      cuotas: [{ numero: 1, vencimiento: ultimoVenc, valor: pesos(capital + interes) }],
+      interesTotal: pesos(Number(total - capitalBig)),
+      total: pesos(Number(total)),
+      cuotas: [{ numero: 1, vencimiento: ultimoVenc, valor: pesos(Number(total)) }],
     };
   }
   if (e.modalidad === 'tasa_fija_capital') {
-    valores = repartoIgual(capital + interesPorBp(capital, e.tasaBp), n);
+    valores = repartoIgual(capitalBig + interesPorBp(capitalBig, bp), n);
   } else if (e.modalidad === 'saldo_insoluto') {
-    valores = planSaldoInsoluto(capital, e.tasaBp, n);
+    valores = planSaldoInsoluto(capitalBig, bp, n);
   } else {
-    valores = planCuotaFija(capital, e.tasaBp, n);
+    valores = planCuotaFija(capitalBig, bp, n);
   }
+  // Antes del redondeo comercial: redondear no cambia el total.
+  verificarTotal(sumarTodo(valores));
   if (e.redondearA !== undefined) valores = aplicarRedondeo(valores, e.redondearA);
 
-  const total = valores.reduce((a, b) => a + b, 0);
+  const total = sumarTodo(valores);
   return {
-    interesTotal: pesos(total - capital),
-    total: pesos(total),
+    interesTotal: pesos(Number(total - capitalBig)),
+    total: pesos(Number(total)),
     cuotas: valores.map((v, i) => ({
       numero: i + 1,
       vencimiento: vencimientos[i] as FechaISO,
-      valor: pesos(v),
+      valor: pesos(Number(v)),
     })),
   };
 }

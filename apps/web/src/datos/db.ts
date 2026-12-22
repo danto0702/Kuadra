@@ -9,6 +9,7 @@ import type {
   GastoLocal,
   ItemOutbox,
   Meta,
+  MovimientoLocal,
   NovedadLocal,
   PagoLocal,
   Plantilla,
@@ -33,6 +34,7 @@ export class KuadraDB extends Dexie {
   meta!: Table<Meta, string>;
   fotos!: Table<FotoPendiente, string>;
   decisiones!: Table<DecisionPendiente, string>;
+  movimientos!: Table<MovimientoLocal, string>;
 
   constructor(nombre: string) {
     super(nombre);
@@ -53,6 +55,34 @@ export class KuadraDB extends Dexie {
       fotos: 'path, estado, clave',
       decisiones: 'pago_id, orden',
     });
+    // Etapa 5: entregas parciales, y las fotos de gastos guardadas antes de que existiera la cola
+    // de fotos (etapa 4) entran ahora a la cola de subida.
+    this.version(3)
+      .stores({ movimientos: 'id, estado' })
+      .upgrade(async (tx) => {
+        const gastos = await tx.table('gastos').toArray();
+        for (const g of gastos) {
+          if (!g.foto || g.foto_recibo_path || g.estado === 'rechazado') continue;
+          const path = `${g.org_id}/gastos/${g.id}.webp`;
+          await tx.table('fotos').put({
+            path,
+            clave: `gastos:${g.id}`,
+            blob: g.foto,
+            estado: 'pendiente',
+            intentos: 0,
+            proximo_intento: 0,
+          });
+          await tx.table('gastos').update(g.id, { foto_recibo_path: path });
+          // Si aún no se ha enviado, la fila sube ya con la ruta de la foto.
+          await tx
+            .table('outbox')
+            .where('clave')
+            .equals(`gastos:${g.id}`)
+            .modify((i) => {
+              i.fila.foto_recibo_path = path;
+            });
+        }
+      });
   }
 
   async leerMeta<T>(clave: string): Promise<T | undefined> {

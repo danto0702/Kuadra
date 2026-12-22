@@ -118,6 +118,7 @@ const TABLAS_DE_RUTA = [
   'pagos',
   'gastos',
   'novedades',
+  'movimientos',
   'outbox',
 ] as const;
 

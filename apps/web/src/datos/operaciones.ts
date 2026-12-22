@@ -12,8 +12,10 @@ import type {
   ContextoActivo,
   CuentaDestino,
   GastoLocal,
+  GastoServidor,
   ItemOutbox,
   MetodoPago,
+  MovimientoLocal,
   NovedadLocal,
   OrgConfig,
   PagoLocal,
@@ -178,6 +180,16 @@ async function leerBase(e: Entorno): Promise<Base> {
 export const MENSAJE_CAJA_CERRADA =
   'Tu caja de hoy no está abierta. Pídele a tu supervisor que la abra.';
 
+export const MENSAJE_PRECIERRE =
+  'Tu caja está en precierre: ya no puedes registrar cobros, gastos ni entregas en esta jornada.';
+
+/** Lanza si no hay una caja que reciba registros nuevos. */
+function exigirCajaAbierta(caja: SesionCajaServidor | null): SesionCajaServidor {
+  if (!caja) throw new ErrorNegocio(MENSAJE_CAJA_CERRADA);
+  if (caja.estado === 'precerrada') throw new ErrorNegocio(MENSAJE_PRECIERRE);
+  return caja;
+}
+
 // --------------------------------------------------------------------- cobro
 export interface ParteCobro {
   metodo: MetodoPago;
@@ -225,7 +237,7 @@ export async function registrarCobro(
   const reloj = e.reloj ?? relojSistema;
   return e.db.transaction('rw', [e.db.pagos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
-    if (!b.caja) throw new ErrorNegocio(MENSAJE_CAJA_CERRADA);
+    const caja = exigirCajaAbierta(b.caja);
     const grupo = b.nuevoId();
     const pagos: PagoLocal[] = [];
     for (const parte of entrada.partes) {
@@ -237,7 +249,7 @@ export async function registrarCobro(
         cliente_id: entrada.cliente_id,
         ruta_id: b.contexto.ruta_id,
         cobrador_id: b.contexto.perfil_id,
-        sesion_caja_id: b.caja.id,
+        sesion_caja_id: caja.id,
         metodo: parte.metodo,
         cuenta_destino: digital ? (parte.cuenta_destino ?? null) : null,
         monto: parte.monto,
@@ -305,6 +317,10 @@ export async function deshacerCobro(
 ): Promise<void> {
   const partes = await e.db.pagos.where('grupo_pago_id').equals(grupoPagoId).toArray();
   const vigentes = partes.filter((p) => !p.anulado_en);
+  const caja = await e.db.leerMeta<SesionCajaServidor | null>('sesion_caja');
+  if (caja?.estado === 'precerrada' && vigentes.some((p) => p.sesion_caja_id === caja.id)) {
+    throw new ErrorNegocio(MENSAJE_PRECIERRE);
+  }
   const subidos = vigentes.filter((p) => p.estado === 'subido');
   if (subidos.length > 0) {
     if (!motivo.trim()) throw new ErrorNegocio('Elige el motivo para deshacer el cobro.');
@@ -355,11 +371,17 @@ export async function registrarGasto(
   if (!entrada.categoria) throw new ErrorNegocio('Elige la categoría del gasto.');
   return e.db.transaction('rw', [e.db.gastos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
-    if (!b.caja) throw new ErrorNegocio(MENSAJE_CAJA_CERRADA);
+    const caja = exigirCajaAbierta(b.caja);
+    const sobreTope = await superaTope(e.db, caja.id, entrada.monto);
+    if (sobreTope && !entrada.foto) {
+      throw new ErrorNegocio(
+        'Este gasto supera tu tope del día: toma la foto del recibo. Quedará por aprobar.',
+      );
+    }
     const gasto: GastoLocal = {
       id: b.nuevoId(),
       org_id: b.contexto.org_id,
-      sesion_caja_id: b.caja.id,
+      sesion_caja_id: caja.id,
       ruta_id: b.contexto.ruta_id,
       cobrador_id: b.contexto.perfil_id,
       categoria: entrada.categoria,
@@ -373,6 +395,7 @@ export async function registrarGasto(
       foto: entrada.foto ?? null,
       creado_ms: b.ahora,
     };
+    if (sobreTope) gasto.requiere_aprobacion = true;
     if (gasto.foto) gasto.foto_recibo_path = rutaFoto(gasto.org_id, 'gastos', gasto.id);
     await e.db.gastos.add(gasto);
     if (gasto.foto) {
@@ -380,6 +403,98 @@ export async function registrarGasto(
     }
     await encolar(e.db, 'gastos', elegir(gasto, CAMPOS_GASTO), b.ahora);
     return gasto;
+  });
+}
+
+/** ¿Con este gasto se pasa el tope del día? (mismo criterio que el servidor). */
+async function superaTope(db: KuadraDB, sesionId: string, monto: number): Promise<boolean> {
+  const tope = await db.leerMeta<number | null>('tope_gasto');
+  if (typeof tope !== 'number') return false;
+  const servidor = (await db.leerMeta<GastoServidor[]>('gastos_servidor')) ?? [];
+  const conocidos = new Set(servidor.map((g) => g.id));
+  const locales = (await db.gastos.toArray()).filter(
+    (g) => g.sesion_caja_id === sesionId && g.estado !== 'rechazado' && !conocidos.has(g.id),
+  );
+  const previo = [
+    ...servidor.filter((g) => g.sesion_caja_id === sesionId && !g.rechazado),
+    ...locales,
+  ].reduce((s, g) => s + g.monto, 0);
+  return previo + monto > tope;
+}
+
+// --------------------------------------------------------------------- caja
+/** Entrega de efectivo a mitad de jornada. Queda por confirmar hasta que la reciban. */
+export async function registrarEntrega(
+  e: Entorno,
+  entrada: { monto: number; nota?: string },
+): Promise<MovimientoLocal> {
+  if (!Number.isSafeInteger(entrada.monto) || entrada.monto <= 0) {
+    throw new ErrorNegocio('El monto debe ser mayor que cero.');
+  }
+  return e.db.transaction('rw', [e.db.movimientos, e.db.outbox, e.db.meta], async () => {
+    const b = await leerBase(e);
+    const caja = exigirCajaAbierta(b.caja);
+    const m: MovimientoLocal = {
+      id: b.nuevoId(),
+      sesion_caja_id: caja.id,
+      tipo: 'entrega_parcial',
+      monto: entrada.monto,
+      nota: entrada.nota?.trim() || null,
+      estado_confirmacion: 'por_confirmar',
+      client_created_at: b.iso,
+      estado: 'pendiente',
+      creado_ms: b.ahora,
+    };
+    await e.db.movimientos.add(m);
+    await encolar(
+      e.db,
+      'movimientos_caja',
+      {
+        id: m.id,
+        sesion_caja_id: m.sesion_caja_id,
+        tipo: m.tipo,
+        monto: m.monto,
+        nota: m.nota,
+        client_created_at: m.client_created_at,
+        dispositivo_id: b.dispositivo,
+      },
+      b.ahora,
+    );
+    return m;
+  });
+}
+
+/**
+ * Precierre: el cobrador declara el efectivo que entrega. Funciona sin señal (queda en la cola,
+ * detrás de lo registrado antes) y desde ese momento el teléfono no admite más registros.
+ */
+export async function precerrarCaja(e: Entorno, efectivoDeclarado: number): Promise<void> {
+  if (!Number.isSafeInteger(efectivoDeclarado) || efectivoDeclarado < 0) {
+    throw new ErrorNegocio('Escribe el efectivo que contaste.');
+  }
+  await e.db.transaction('rw', [e.db.outbox, e.db.meta], async () => {
+    const b = await leerBase(e);
+    const caja = exigirCajaAbierta(b.caja);
+    const id = b.nuevoId();
+    await encolar(
+      e.db,
+      'precierre',
+      {
+        id,
+        p_sesion_id: caja.id,
+        p_efectivo_declarado: efectivoDeclarado,
+        p_id: id,
+        p_creado_en: b.iso,
+      },
+      b.ahora,
+    );
+    await e.db.guardarMeta('sesion_caja', {
+      ...caja,
+      estado: 'precerrada',
+      efectivo_declarado: efectivoDeclarado,
+      precierre_en: b.iso,
+      precierre_local: true,
+    } satisfies SesionCajaServidor);
   });
 }
 
@@ -489,7 +604,7 @@ export async function descartarRechazado(db: KuadraDB, clave: string): Promise<v
   if (!item || item.estado !== 'rechazado') return;
   await db.transaction(
     'rw',
-    [db.outbox, db.pagos, db.gastos, db.novedades, db.clientes, db.fotos],
+    [db.outbox, db.pagos, db.gastos, db.novedades, db.clientes, db.fotos, db.movimientos],
     async () => {
       await db.fotos.where('clave').equals(clave).delete();
       const id = String(item.fila.id);
@@ -498,6 +613,7 @@ export async function descartarRechazado(db: KuadraDB, clave: string): Promise<v
       if (item.tabla === 'gastos') await db.gastos.delete(id);
       if (item.tabla === 'novedades_cliente') await db.novedades.delete(id);
       if (item.tabla === 'clientes') await db.clientes.delete(id);
+      if (item.tabla === 'movimientos_caja') await db.movimientos.delete(id);
     },
   );
 }

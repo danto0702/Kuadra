@@ -8,7 +8,8 @@ import { VISTA_INICIAL, VisorComprobante, acercar, girar } from '../componentes/
 import type { Vista } from '../componentes/VisorComprobante';
 import { ErrorApi } from '../datos/api';
 import { fechaHoraLegible } from '../datos/comprobante';
-import { MOTIVOS_RECHAZO } from '../datos/decisiones';
+import { HojaRechazo } from '../componentes/HojaRechazo';
+import type { ReintegroConfirmado } from '../componentes/HojaRechazo';
 import { pesosTxt } from '../datos/formato';
 import type { CodigoAlerta, ElementoBandeja } from '../datos/tipos';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
@@ -159,7 +160,7 @@ function Bandeja({ orgId }: { orgId: string }) {
     if (destino) setActualId(destino.pago.id);
   }
 
-  async function decidir(aprobar: boolean, motivo?: string) {
+  async function decidir(aprobar: boolean, motivo?: string, confirmado?: ReintegroConfirmado) {
     if (!actual || decididos.current.has(actual.pago.id)) return;
     const id = actual.pago.id;
     decididos.current.add(id);
@@ -169,6 +170,7 @@ function Bandeja({ orgId }: { orgId: string }) {
       pago_id: id,
       aprobar,
       motivo,
+      ...confirmado,
       cliente: actual.cliente.apodo || actual.cliente.nombre,
       monto: actual.pago.monto,
     });
@@ -362,6 +364,11 @@ function Bandeja({ orgId }: { orgId: string }) {
                 </span>
                 <span className="ficha__estado">
                   {d.aprobar ? 'Aprobar' : `Rechazar: ${d.motivo}`}
+                  {d.reintegro === undefined
+                    ? ''
+                    : d.reintegro > 0
+                      ? ` · reintegro ${pesosTxt(d.reintegro)}`
+                      : ' · sin reintegro'}
                   {d.intentos > 0
                     ? ' · reintentando'
                     : ` · en ${Math.max(0, Math.ceil((d.vence_ms - ahora) / 1000))} s`}
@@ -383,8 +390,15 @@ function Bandeja({ orgId }: { orgId: string }) {
 
       {rechazando ? (
         <HojaRechazo
+          key={actual?.pago.id}
+          pagoId={actual?.pago.id ?? ''}
+          consultarReintegro={
+            !!actual &&
+            actual.pago.cuenta_destino === 'cobrador' &&
+            actual.alertas.some((a) => a.codigo === 'caja_cerrada')
+          }
           onCerrar={() => setRechazando(false)}
-          onRechazar={(m) => void decidir(false, m)}
+          onRechazar={(m, confirmado) => void decidir(false, m, confirmado)}
         />
       ) : null}
       {ayuda ? (
@@ -402,77 +416,5 @@ function Bandeja({ orgId }: { orgId: string }) {
         </Hoja>
       ) : null}
     </>
-  );
-}
-
-function HojaRechazo({
-  onCerrar,
-  onRechazar,
-}: {
-  onCerrar(): void;
-  onRechazar(motivo: string): void;
-}) {
-  const [otro, setOtro] = useState(false);
-  const [texto, setTexto] = useState('');
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    if (otro) return;
-    const oir = (e: KeyboardEvent) => {
-      const motivo = MOTIVOS_RECHAZO[Number(e.key) - 1];
-      if (motivo) onRechazar(motivo);
-      else if (e.key === '4') setOtro(true);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', oir);
-    return () => window.removeEventListener('keydown', oir);
-  }, [otro, onRechazar]);
-
-  return (
-    <Hoja titulo="¿Por qué rechazas el pago?" onCerrar={onCerrar}>
-      <p className="pagina__apoyo">El abono se revierte y el cliente vuelve a deber ese valor.</p>
-      <div className="hoja__acciones">
-        {MOTIVOS_RECHAZO.map((m, i) => (
-          <Boton key={m} variante="secundario" onClick={() => onRechazar(m)}>
-            {i + 1}. {m}
-          </Boton>
-        ))}
-        <Boton variante="secundario" onClick={() => setOtro(true)} aria-expanded={otro}>
-          4. Otro
-        </Boton>
-      </div>
-      {otro ? (
-        <form
-          className="formulario"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (texto.trim()) onRechazar(texto.trim());
-            else setError(true);
-          }}
-        >
-          <label className="campo__etiqueta" htmlFor="motivo-otro">
-            Escribe el motivo
-          </label>
-          <input
-            id="motivo-otro"
-            className="campo__entrada"
-            value={texto}
-            maxLength={200}
-            // eslint-disable-next-line jsx-a11y/no-autofocus
-            autoFocus
-            onChange={(e) => setTexto(e.target.value)}
-          />
-          {error ? (
-            <p className="campo__error" role="alert">
-              El motivo es obligatorio.
-            </p>
-          ) : null}
-          <Boton type="submit" variante="peligro">
-            Rechazar
-          </Boton>
-        </form>
-      ) : null}
-    </Hoja>
   );
 }

@@ -7,3 +7,4 @@ export * from './plan';
 export * from './fifo';
 export * from './mora';
 export * from './renovacion';
+export * from './caja';

@@ -21,7 +21,10 @@ interface ErrorPostgrest {
 function aErrorApi(error: ErrorPostgrest, estado: number | undefined): ErrorApi {
   const mensaje = error.message ?? 'Error desconocido';
   // Sin estado HTTP = la petición no llegó (sin red).
-  const http = estado && estado > 0 ? estado : 0;
+  let http = estado && estado > 0 ? estado : 0;
+  // Reglas de negocio de la base (p. ej. caja cerrada) que PostgREST responde como 500: no se
+  // arreglan reintentando.
+  if (http >= 500 && (error.code === '55000' || error.code === 'P0001')) http = 409;
   return new ErrorApi(http, mensaje, error.code, error.details);
 }
 

@@ -93,6 +93,80 @@ describe('ejemplos legibles', () => {
   });
 });
 
+describe('cuota_fija con tasas altas y muchas cuotas (regresiones)', () => {
+  const base = {
+    modalidad: 'cuota_fija' as const,
+    fechaInicio: '2024-01-01',
+    frecuencia: 'diaria' as const,
+    excluirDomingos: false,
+    excluirFestivos: false,
+    pais: 'CO',
+  };
+  const revisar = (e: EntradaPlan) => {
+    const p = generarPlan(e);
+    const v = p.cuotas.map((c) => c.valor);
+    expect(v).toHaveLength(e.numCuotas);
+    expect(v.every((x) => Number.isSafeInteger(x) && x > 0)).toBe(true);
+    expect(v.reduce((a, b) => a + b, 0)).toBe(p.total);
+    expect(p.total).toBe(Number(e.capital) + p.interesTotal);
+    return { p, v };
+  };
+
+  it('el total cabe aunque la cuota redondeada agote el saldo (antes: 11155274978072968)', () => {
+    const { p, v } = revisar({ ...base, capital: 48_437_519, tasaBp: 11_957, numCuotas: 26 });
+    expect(v.slice(0, -1).every((x) => x === 57_916_741)).toBe(true);
+    expect(v[25]).toBe(106_354_260);
+    expect(p.total).toBe(1_554_272_785);
+  });
+
+  it('115.391 al 25,57 % en 60 cuotas, sin redondeo y redondeando a 100', () => {
+    const e = { ...base, capital: 115_391, tasaBp: 2557, numCuotas: 60 };
+    const exacto = revisar(e);
+    expect(exacto.v.slice(0, -1).every((x) => x === 29_505)).toBe(true);
+    expect(exacto.v[59]).toBe(144_896);
+    const redondeado = revisar({ ...e, redondearA: 100 });
+    expect(redondeado.v.slice(0, -1).every((x) => x === 29_600)).toBe(true);
+    expect(redondeado.v[59]).toBe(139_291);
+    expect(redondeado.p.total).toBe(exacto.p.total);
+  });
+
+  it.each([
+    [1014, 458, 142],
+    [4_996_202, 9767, 29],
+    [49_993_886, 5009, 49],
+  ])('contraejemplo de fast-check: capital %i, %i bp, %i cuotas', (capital, tasaBp, numCuotas) => {
+    revisar({ ...base, capital, tasaBp, numCuotas });
+  });
+
+  it.each(['tasa_fija_capital', 'saldo_insoluto', 'cuota_fija', 'abono_libre'] as const)(
+    '%s: un total que no cabe en un entero seguro se rechaza con mensaje claro',
+    (modalidad) => {
+      expect(() =>
+        generarPlan({
+          ...base,
+          modalidad,
+          capital: Number.MAX_SAFE_INTEGER,
+          tasaBp: 100,
+          numCuotas: 2,
+        }),
+      ).toThrow(/supera el máximo de pesos/);
+    },
+  );
+
+  it('capital·tasa por encima de 2^53 se calcula sin perder un peso', () => {
+    const p = generarPlan({
+      ...base,
+      modalidad: 'tasa_fija_capital',
+      capital: 900_000_000_000_001,
+      tasaBp: 5001,
+      numCuotas: 1,
+    });
+    // 900000000000001 · 5001 / 10000 = 450090000000000,5001
+    expect(p.interesTotal).toBe(450_090_000_000_001);
+    expect(p.total).toBe(1_350_090_000_000_002);
+  });
+});
+
 const modalidades: Modalidad[] = [
   'tasa_fija_capital',
   'saldo_insoluto',

@@ -1,4 +1,5 @@
 import { asignarAbono, diasMora, rangoAging, sumarDias } from '@kuadra/dominio';
+import { CajaDemo } from './cajaDemo';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import { hoyISO, relojSistema } from './reloj';
@@ -25,7 +26,7 @@ import type {
  */
 export { USUARIO_DEMO, PIN_DEMO, CORREO_DEMO, CONTRASENA_DEMO } from './demo';
 import { USUARIO_DEMO, PIN_DEMO, CORREO_DEMO, CONTRASENA_DEMO } from './demo';
-import { bandejaDemo, ID_SESION_ANTERIOR, sembrarBandeja } from './bandejaDemo';
+import { bandejaDemo, ID_SESION_ANTERIOR, ID_SESION_CERRADA, sembrarBandeja } from './bandejaDemo';
 import type { PagoServidor } from './bandejaDemo';
 export { ID_SESION_ANTERIOR };
 export const REFERENCIA_DUPLICADA_DEMO = { banco: 'Nequi', referencia: 'DUP-100' };
@@ -39,6 +40,10 @@ export interface OpcionesSimulada {
   config?: Record<string, unknown>;
   /** Rol de la persona que entra. La demostración entra como administradora para ver todo. */
   rol?: Rol;
+  /** Rutas ficticias adicionales en el panel de cajas. */
+  panelCajas?: boolean;
+  /** Los digitales a cuenta del cobrador de la bandeja son de una caja ya cerrada. */
+  bandejaCajaCerrada?: boolean;
   /** Comprobantes ficticios pendientes de verificar (para la bandeja). */
   bandeja?: number;
 }
@@ -84,6 +89,8 @@ export class ApiSimulada implements ApiKuadra {
     gastos: [],
     novedades_cliente: [],
     clientes: [],
+    movimientos_caja: [],
+    precierre: [],
   };
   /** Cuántas veces llegó cada `tabla:id` (aunque el servidor lo ignorara por duplicado). */
   readonly intentos = new Map<string, number>();
@@ -106,6 +113,8 @@ export class ApiSimulada implements ApiKuadra {
   private intentosFallidos = 0;
   private readonly oyentes = new Set<(t: Tokens) => void>();
   private readonly rol: Rol;
+  /** Cajas, gastos, movimientos y cuenta del cobrador de la demostración. */
+  readonly caja: CajaDemo;
   /** Archivos del bucket: path -> contenido (o URL ya lista, en los ficticios). */
   readonly archivos = new Map<string, Blob | string>();
 
@@ -128,7 +137,43 @@ export class ApiSimulada implements ApiKuadra {
         ...opciones.config,
       },
     };
+    this.caja = new CajaDemo({
+      ahora: () => this.reloj.ahora(),
+      hoy: () => this.hoy(),
+      rol: () => this.rol,
+      perfil: ID_PERFIL,
+      config: () => this.org.config,
+      pagosDe: (sesion) =>
+        this.pagos
+          .filter((p) => p.sesion_caja_id === sesion)
+          .map((p) => ({
+            monto: p.monto,
+            metodo: p.metodo as 'efectivo' | 'digital',
+            cuenta_destino: p.cuenta_destino as 'negocio' | 'cobrador' | null,
+            anulado: !!p.anulado_en,
+            rechazado: p.estado_verificacion === 'rechazado',
+          })),
+      digitalesPorVerificar: (sesion) => {
+        const l = this.vigentes().filter(
+          (p) => p.sesion_caja_id === sesion && p.estado_verificacion === 'por_verificar',
+        );
+        return { n: l.length, monto: l.reduce((s, p) => s + p.monto, 0) };
+      },
+    });
     this.sembrar(opciones.clientes ?? 12);
+    const principal = {
+      id: idRuta(1),
+      nombre: 'Ruta Centro (ficticia)',
+      cobrador: { id: ID_PERFIL, nombre: 'Cobrador de demostración' },
+    };
+    this.caja.rutas.push(principal);
+    if (this.cajaAbierta) this.caja.nuevaSesion(ID_SESION_CAJA, principal, 50_000);
+    if (opciones.panelCajas !== false) {
+      this.caja.sembrarPanel(idRuta);
+      for (const g of this.caja.gastos) {
+        if (g.foto_recibo_path) this.archivos.set(g.foto_recibo_path, '/demo-qr.svg');
+      }
+    }
     if (opciones.bandeja) {
       for (const p of sembrarBandeja(
         opciones.bandeja,
@@ -137,8 +182,26 @@ export class ApiSimulada implements ApiKuadra {
         this.creditos,
         this.archivos,
       )) {
-        this.aplicarPagoServidor(p);
+        this.aplicarPagoServidor(
+          opciones.bandejaCajaCerrada && p.cuenta_destino === 'cobrador'
+            ? { ...p, sesion_caja_id: ID_SESION_CERRADA }
+            : p,
+        );
       }
+      // Lo que entró a la cuenta del cobrador es de una jornada que ya cerró cuadrada.
+      const digitales = this.pagos
+        .filter((p) => p.sesion_caja_id === ID_SESION_CERRADA)
+        .reduce((s, p) => s + p.monto, 0);
+      if (opciones.bandejaCajaCerrada)
+        this.caja.nuevaSesion(ID_SESION_CERRADA, principal, 50_000, {
+          fecha: hoyISO(this.reloj.ahora() - 86_400_000, this.org.zona_horaria),
+          estado: 'cerrada',
+          declarado: 50_000 + digitales,
+          contado: 50_000 + digitales,
+          esperado: 50_000 + digitales,
+          diferencia: 0,
+          cerrada_en: new Date(this.reloj.ahora() - 3_600_000).toISOString(),
+        });
     }
   }
 
@@ -295,13 +358,52 @@ export class ApiSimulada implements ApiKuadra {
     if (!args.p_aprobar && !motivo) {
       throw new ErrorApi(400, 'El motivo de rechazo es obligatorio', '22023');
     }
+    const propuesto = args.p_aprobar ? 0 : this.propuestaDe(pago).reintegro;
+    const confirmado = args.p_reintegro as number | undefined;
+    if (propuesto > 0) {
+      if (this.rol !== 'admin') {
+        throw new ErrorApi(403, 'Este rechazo lo confirma un administrador: sin permiso', '42501');
+      }
+      if (confirmado === undefined) {
+        throw new ErrorApi(
+          400,
+          'Confirma el reintegro al cobrador o elige sin movimiento',
+          '22023',
+        );
+      }
+      if (confirmado === 0 && !String(args.p_motivo_sin_reintegro ?? '').trim()) {
+        throw new ErrorApi(400, 'Para no registrar el reintegro escribe el motivo', '22023');
+      }
+      if (confirmado !== 0 && confirmado !== propuesto) {
+        throw new ErrorApi(400, 'La propuesta de reintegro cambió: revísala', 'P0001');
+      }
+    }
     pago.estado_verificacion = args.p_aprobar ? 'verificado' : 'rechazado';
     pago.verificado_en = new Date(this.reloj.ahora()).toISOString();
     if (!args.p_aprobar) {
       pago.motivo_rechazo = motivo;
       this.revertir(pago);
+      if (propuesto > 0 && confirmado === propuesto) {
+        this.caja.reintegrar(pago.sesion_caja_id, propuesto, motivo);
+      }
     }
     return null;
+  }
+
+  private propuestaDe(pago: PagoServidor) {
+    if (pago.cuenta_destino !== 'cobrador') return { aplica: false, reintegro: 0 };
+    const cerrada = this.caja.sesiones.find((s) => s.id === pago.sesion_caja_id)?.cerrada_en;
+    const previos = this.pagos
+      .filter(
+        (p) =>
+          p.id !== pago.id &&
+          p.sesion_caja_id === pago.sesion_caja_id &&
+          p.cuenta_destino === 'cobrador' &&
+          p.estado_verificacion === 'rechazado' &&
+          String(p.verificado_en ?? '') >= String(cerrada),
+      )
+      .reduce((s, p) => s + p.monto, 0);
+    return this.caja.propuesta(pago.sesion_caja_id, pago.monto, previos);
   }
 
   private pagoOficina(p: Fila): string {
@@ -495,9 +597,11 @@ export class ApiSimulada implements ApiKuadra {
       perfil: { id: ID_PERFIL, sesiones_revocadas_en: this.revocadaEn },
       ruta: { id: rutaId, nombre: 'Ruta Centro (ficticia)', cobrador_id: ID_PERFIL },
       org: this.org,
-      sesion_abierta: this.cajaAbierta
-        ? { id: ID_SESION_CAJA, fecha: this.hoy(), estado: 'abierta', base_inicial: 50_000 }
-        : null,
+      sesion_abierta: this.cajaAbierta ? this.caja.sesionAbierta(ID_SESION_CAJA) : null,
+      sesion_cerrada: this.caja.sesionCerrada(ID_SESION_CAJA),
+      movimientos_sesion: this.caja.movimientos.filter((m) => m.sesion_caja_id === ID_SESION_CAJA),
+      gastos_sesion: this.caja.gastos.filter((g) => g.sesion_caja_id === ID_SESION_CAJA),
+      tope_gasto: this.caja.tope(),
       clientes: this.clientes,
       creditos: creditos.filter((c) => idsConSaldo.has(c.id)),
       cuotas: this.cuotas.filter((c) => c.valor - c.pagado > 0 && idsConSaldo.has(c.credito_id)),
@@ -518,6 +622,7 @@ export class ApiSimulada implements ApiKuadra {
       this.intentos.set(clave, (this.intentos.get(clave) ?? 0) + 1);
       if (this.recibidos[tabla].some((f) => f.id === id)) continue; // ignore-duplicates
       if (tabla === 'pagos') this.validarPago(fila);
+      if (tabla === 'gastos') this.caja.gastoRecibido(fila);
       this.recibidos[tabla].push(structuredClone(fila));
       if (tabla === 'pagos') {
         this.aplicarPagoServidor({
@@ -529,6 +634,7 @@ export class ApiSimulada implements ApiKuadra {
   }
 
   private validarPago(fila: Fila): void {
+    this.caja.validarRegistro(fila.sesion_caja_id, fila.client_created_at);
     const monto = Number(fila.monto);
     if (!Number.isInteger(monto) || monto <= 0) {
       throw new ErrorApi(400, 'monto inválido', '23514');
@@ -565,9 +671,37 @@ export class ApiSimulada implements ApiKuadra {
       if (this.rol !== 'admin' && this.rol !== 'supervisor') {
         throw new ErrorApi(403, 'Sin permiso para ver la bandeja de verificacion', '42501');
       }
-      return bandejaDemo(args, this.pagos, this.clientes, this.cuotas, this.archivos);
+      return bandejaDemo(args, this.pagos, this.clientes, this.cuotas, this.archivos, (s) =>
+        this.caja.estaCerrada(s),
+      );
     }
     if (nombre === 'verificar_pago') return this.verificarPago(args);
+    if (nombre === 'proponer_reintegro') {
+      if (this.rol !== 'admin' && this.rol !== 'supervisor') {
+        throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
+      }
+      const pago = this.pagos.find((p) => p.id === args.p_pago_id);
+      if (!pago) throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
+      return this.propuestaDe(pago);
+    }
+    const caja = this.caja.rpc(nombre, args);
+    if (caja) {
+      const clave =
+        nombre === 'precerrar_caja'
+          ? (`precierre:${String(args.p_id)}` as const)
+          : nombre === 'registrar_movimiento_caja'
+            ? (`movimientos_caja:${String((args.p as Fila).id)}` as const)
+            : null;
+      if (clave) {
+        this.intentos.set(clave, (this.intentos.get(clave) ?? 0) + 1);
+        const [tabla, id] = clave.split(':') as ['precierre' | 'movimientos_caja', string];
+        if (!this.recibidos[tabla].some((f) => f.id === id)) {
+          const fila = nombre === 'precerrar_caja' ? { ...args, id } : (args.p as Fila);
+          this.recibidos[tabla].push(structuredClone(fila));
+        }
+      }
+      return structuredClone(caja.valor);
+    }
     if (nombre === 'registrar_pago_oficina') return this.pagoOficina(args.p as Fila);
     if (nombre === 'novedades_ruta') {
       return structuredClone(this.novedades((args.p_desde as string | null) ?? null));

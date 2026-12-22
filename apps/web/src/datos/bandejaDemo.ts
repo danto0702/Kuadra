@@ -13,6 +13,7 @@ export interface PagoServidor extends Record<string, unknown> {
 }
 
 export const ID_SESION_ANTERIOR = '0000a003-0000-4000-8000-000000000002';
+export const ID_SESION_CERRADA = '0000a003-0000-4000-8000-000000000090';
 
 const BANCOS = ['Nequi', 'Daviplata', 'Bancolombia', 'Bre-B'];
 const id = (tipo: string, n: number) => `${tipo}-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -95,6 +96,7 @@ export function bandejaDemo(
   clientes: readonly Cliente[],
   cuotas: readonly Cuota[],
   archivos: ReadonlyMap<string, Blob | string>,
+  cajaCerrada: (sesionId: unknown) => boolean = () => false,
 ): ElementoBandeja[] {
   const pendientes = pagos
     .filter((p) => p.estado_verificacion === 'por_verificar' && !p.anulado_en)
@@ -143,6 +145,13 @@ export function bandejaDemo(
         alertas.push({
           codigo: 'lejos',
           texto: 'Se registró a más de 500 m de la ubicación del cliente',
+        });
+      }
+      if (cajaCerrada(p.sesion_caja_id)) {
+        alertas.push({
+          codigo: 'caja_cerrada',
+          texto:
+            'La caja de esa jornada ya está cerrada: si rechazas, revisa el reintegro al cobrador',
         });
       }
       if (!foto) alertas.push({ codigo: 'sin_foto', texto: 'Sin foto del comprobante' });

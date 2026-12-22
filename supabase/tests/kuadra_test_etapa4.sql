@@ -319,7 +319,7 @@ begin
   perform kt.afirma((select sum(monto) from kuadra.asignaciones_pago where credito_id = kt.id('cred', 5) and revertida_en is null) = 15000, '(C) asignaciones vigentes = lo efectivamente pagado');
 end $$;
 
--- sesion cerrada con cuenta del cobrador: no se toca
+-- sesion cerrada con cuenta del cobrador (etapa 5): se resuelve con reintegro, sin tocar el arqueo
 do $$
 begin
   insert into kuadra.sesiones_caja (id, org_id, ruta_id, cobrador_id, fecha) values
@@ -330,7 +330,11 @@ do $$
 begin
   perform kt.como(1);
   perform kuadra.cerrar_sesion_caja(kt.id('ses', 5), 0);
-  perform kt.falla(format('select kuadra.verificar_pago(%L, false, ''x'')', kt.id('pago', 60)), 'cerrada', '(C) caja cerrada: un digital a cuenta del cobrador ya no se toca');
+  perform kuadra.verificar_pago(kt.id('pago', 60), false, 'x', 1000);   -- el faltante se le desconto
+  perform kt.afirma((select efectivo_esperado = 1000 and estado = 'cerrada' from kuadra.sesiones_caja where id = kt.id('ses', 5))
+                    and (select count(*) from kuadra.cuenta_cobrador where pago_id = kt.id('pago', 60) and monto = 1000
+                           and tipo = 'abono' and origen = 'reintegro_rechazo_post_cierre') = 1,
+                    '(C) caja cerrada: rechazar un digital a cuenta del cobrador no toca el arqueo y le reintegra lo que respondio');
 end $$;
 
 -- ---------------------------------------------------------------------------

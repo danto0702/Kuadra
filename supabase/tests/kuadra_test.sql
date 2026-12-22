@@ -536,7 +536,15 @@ begin
   -- excepcion: verificar un pago digital al NEGOCIO no altera el efectivo de la sesion cerrada
   perform kt.como(1);
   perform kuadra.verificar_pago(kt.id('pago', 903), true, null); perform kt.ok('(j) se puede verificar un pago a cuenta del negocio tras el cierre');
-  perform kt.falla(format('select kuadra.verificar_pago(%L, false, ''x'')', kt.id('pago', 904)), 'cerrada', '(j) no se rechaza un pago a cuenta del cobrador tras el cierre');
+  -- etapa 5 (decision del producto): tambien se resuelve el digital a cuenta del cobrador; el arqueo no
+  -- cambia y, como el cobrador respondio por ese valor (faltante descontado), se le reintegra al confirmarlo.
+  perform kt.falla(format('select kuadra.verificar_pago(%L, false, ''x'')', kt.id('pago', 904)), 'Confirma el reintegro',
+                   '(j) rechazar tras el cierre exige confirmar el reintegro');
+  perform kuadra.verificar_pago(kt.id('pago', 904), false, 'x', 15000);
+  perform kt.afirma((select efectivo_esperado = 99000 and efectivo_contado = 97000 and diferencia = -2000 and estado = 'cerrada'
+                       from kuadra.sesiones_caja where id = kt.id('ses', 4)), '(j) rechazarlo tras el cierre no altera el arqueo cerrado');
+  perform kt.afirma((select count(*) from kuadra.cuenta_cobrador where pago_id = kt.id('pago', 904) and tipo = 'abono'
+                       and origen = 'reintegro_rechazo_post_cierre' and monto = 15000) = 1, '(j) y registra el reintegro de 15.000 al cobrador');
 end $$;
 
 -- ---------------------------------------------------------------------------

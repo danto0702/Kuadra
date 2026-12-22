@@ -19,6 +19,9 @@ export interface NuevaDecision {
   pago_id: string;
   aprobar: boolean;
   motivo?: string;
+  /** Reintegro confirmado al rechazar con la caja cerrada (0 = sin movimiento, con motivo). */
+  reintegro?: number;
+  motivo_sin_reintegro?: string;
   cliente: string;
   monto: number;
 }
@@ -72,6 +75,8 @@ export class ColaDecisiones {
       pago_id: d.pago_id,
       aprobar: d.aprobar,
       motivo,
+      reintegro: d.reintegro,
+      motivo_sin_reintegro: d.motivo_sin_reintegro,
       cliente: d.cliente,
       monto: d.monto,
       orden: this.orden,
@@ -117,6 +122,8 @@ export class ColaDecisiones {
             p_pago_id: d.pago_id,
             p_aprobar: d.aprobar,
             p_motivo: d.motivo,
+            ...(d.reintegro === undefined ? {} : { p_reintegro: d.reintegro }),
+            ...(d.motivo_sin_reintegro ? { p_motivo_sin_reintegro: d.motivo_sin_reintegro } : {}),
           });
           this.aplicadas.add(d.pago_id);
           if (!d.aprobar) rechazos += 1;

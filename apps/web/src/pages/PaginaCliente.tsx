@@ -118,7 +118,7 @@ export function PaginaCliente() {
         {fila.credito && fila.saldoTotal > 0 ? (
           <Boton
             icono="money"
-            disabled={!caja}
+            disabled={!caja || caja.estado === 'precerrada'}
             onClick={() => setCobrando(true)}
             aria-label={`Cobrar a ${nombre}`}
           >

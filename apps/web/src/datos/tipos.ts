@@ -45,6 +45,12 @@ export interface SesionCajaServidor {
   fecha: string;
   estado: string;
   base_inicial: number;
+  cobrador_id?: string;
+  arqueo_ciego?: boolean;
+  efectivo_declarado?: number | null;
+  precierre_en?: string | null;
+  /** true mientras el precierre hecho en este teléfono no haya llegado al servidor. */
+  precierre_local?: boolean;
 }
 
 export interface Cliente {
@@ -161,6 +167,8 @@ export interface GastoLocal {
   lng: number | null;
   estado: EstadoSyncPago;
   mensaje?: string;
+  /** Supera el tope del día: necesita aprobación (lo confirma el servidor). */
+  requiere_aprobacion?: boolean;
   /** Foto del recibo (WebP ≤150 KB). La subida es la fase 2 (tabla `fotos`). */
   foto?: Blob | null;
   foto_recibo_path?: string | null;
@@ -185,8 +193,52 @@ export interface NovedadLocal {
   creado_ms: number;
 }
 
-export type TablaServidor = 'pagos' | 'gastos' | 'novedades_cliente' | 'clientes';
+/**
+ * Destino de un elemento de la cola. Las cuatro primeras se insertan como filas; las entregas
+ * (`movimientos_caja`) y el `precierre` se envían por función del servidor.
+ */
+export type TablaServidor =
+  'pagos' | 'gastos' | 'novedades_cliente' | 'clientes' | 'movimientos_caja' | 'precierre';
 export type TablaLocal = 'pagos' | 'gastos' | 'novedades' | 'clientes';
+
+export type EstadoConfirmacion = 'confirmado' | 'por_confirmar' | 'rechazado';
+
+/** Movimiento de caja tal como llega del servidor. */
+export interface MovimientoServidor {
+  id: string;
+  sesion_caja_id: string;
+  tipo: 'base_inicial' | 'inyeccion' | 'entrega_parcial' | 'desembolso_credito';
+  monto: number;
+  nota: string | null;
+  estado_confirmacion: EstadoConfirmacion;
+  motivo_rechazo?: string | null;
+}
+
+/** Entrega parcial registrada en este teléfono. */
+export interface MovimientoLocal extends MovimientoServidor {
+  client_created_at: string;
+  estado: EstadoSyncPago;
+  mensaje?: string;
+  creado_ms: number;
+}
+
+/** Gasto de la caja abierta según el servidor (con su aprobación). */
+export interface GastoServidor {
+  id: string;
+  sesion_caja_id: string;
+  monto: number;
+  requiere_aprobacion: boolean;
+  aprobado_en?: string | null;
+  rechazado: boolean;
+}
+
+export interface CajaCerrada {
+  id: string;
+  fecha: string;
+  contado: number;
+  esperado: number;
+  diferencia: number;
+}
 
 export type EstadoOutbox = 'pendiente' | 'rechazado' | 'subido';
 
@@ -229,6 +281,12 @@ export interface DescargaRuta {
   cuotas: Cuota[];
   plantillas: Plantilla[];
   pagos_sesion: Array<Partial<PagoLocal> & { id: string }>;
+  movimientos_sesion?: MovimientoServidor[];
+  gastos_sesion?: GastoServidor[];
+  /** Caja de hoy ya cerrada (con su resultado). */
+  sesion_cerrada?: CajaCerrada | null;
+  /** Tope de gasto diario que aplica a esta ruta, o null. */
+  tope_gasto?: number | null;
   /** Pagos de hoy registrados desde la oficina. */
   pagos_oficina?: Array<Partial<PagoLocal> & { id: string }>;
   /** Pagos rechazados en verificación (últimos 7 días). */
@@ -303,6 +361,8 @@ export interface DecisionPendiente {
   pago_id: string;
   aprobar: boolean;
   motivo: string | null;
+  reintegro?: number;
+  motivo_sin_reintegro?: string;
   cliente: string;
   monto: number;
   orden: number;
@@ -318,4 +378,106 @@ export interface Tokens {
 
 export interface RespuestaAcceso extends Tokens {
   perfil: { id: string; usuario: string; nombre: string };
+}
+
+// ------------------------------------------------------------------ caja (servidor)
+export interface TerminosCajaServidor {
+  base_inicial: number;
+  inyecciones: number;
+  efectivo: number;
+  digital_cobrador: number;
+  desembolsos: number;
+  gastos_aprobados: number;
+  entregas_parciales: number;
+}
+
+export type Tratamiento = 'descuento_cobrador' | 'novedad_justificada' | 'sobrante';
+
+export interface ResumenCaja {
+  sesion: {
+    id: string;
+    ruta_id: string;
+    fecha: string;
+    estado: 'abierta' | 'precerrada' | 'cerrada';
+    cobrador_id: string;
+    ruta_nombre: string;
+    cobrador_nombre: string | null;
+    precierre_en: string | null;
+  };
+  oculto: boolean;
+  declarado: number | null;
+  terminos: TerminosCajaServidor | null;
+  esperado: number | null;
+  contado: number | null;
+  diferencia: number | null;
+  tratamiento: Tratamiento | null;
+  nota_cierre: string | null;
+  pendientes?: { gastos: number; entregas: number };
+  informativos?: { digitales_por_verificar: number; digitales_monto: number };
+  gastos?: Array<{
+    id: string;
+    categoria: string;
+    monto: number;
+    nota: string | null;
+    foto_path: string | null;
+    estado: 'pendiente' | 'aprobado' | 'rechazado';
+  }>;
+  movimientos?: Array<{
+    id: string;
+    tipo: MovimientoServidor['tipo'];
+    monto: number;
+    nota: string | null;
+    estado: EstadoConfirmacion;
+  }>;
+}
+
+export interface FilaPanel {
+  ruta_id: string;
+  ruta_nombre: string;
+  cobrador: { id: string; nombre: string } | null;
+  sesion_id: string | null;
+  estado: 'abierta' | 'precerrada' | 'cerrada' | null;
+  base_inicial: number | null;
+  esperado: number | null;
+  declarado: number | null;
+  contado: number | null;
+  diferencia: number | null;
+  gastos_pendientes: number;
+  entregas_pendientes: number;
+  digitales_por_verificar: number;
+  anteriores_abiertas: Array<{ sesion_id: string; fecha: string; estado: string }>;
+}
+
+export interface PanelCajas {
+  fecha: string;
+  rutas: FilaPanel[];
+}
+
+export interface CuentaCobrador {
+  cobrador_id: string;
+  nombre: string;
+  saldo: number;
+  movimientos: Array<{
+    id: string;
+    tipo: 'cargo' | 'abono';
+    origen:
+      | 'faltante_arqueo'
+      | 'cargo_manual'
+      | 'abono_cobrador'
+      | 'condonacion'
+      | 'reintegro_rechazo_post_cierre';
+    monto: number;
+    motivo: string;
+    creado_en: string;
+  }>;
+}
+
+/** Respuesta de `proponer_reintegro`. */
+export interface PropuestaReintegro {
+  aplica: boolean;
+  reintegro: number;
+  monto?: number;
+  faltante?: number;
+  justificado?: number;
+  tratamiento?: Tratamiento | null;
 }

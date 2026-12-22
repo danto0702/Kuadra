@@ -115,7 +115,7 @@ export class Sincronizador {
       await this.subirCola(opc.forzar ?? false, r);
       if (r.sesionInvalida) return r;
       // Si algo falló por red/5xx no se descarga: el estado local sigue siendo el más fresco.
-      if (r.reintentos === 0 && (r.subidos > 0 || opc.descargar)) {
+      if (r.reintentos === 0 && (r.subidos > 0 || r.rechazados > 0 || opc.descargar)) {
         await this.descargar(r);
       }
       this.poner(r.reintentos > 0 ? 'error' : 'inactivo');
@@ -163,7 +163,7 @@ export class Sincronizador {
     yaRefrescado = false,
   ): Promise<'subido' | 'rechazado' | 'reintento' | 'invalida'> {
     try {
-      await this.api.insertar(item.tabla, [item.fila]);
+      await this.enviar(item);
     } catch (err) {
       if (!(err instanceof ErrorApi)) throw err;
       if (err.noAutorizado) {
@@ -205,18 +205,36 @@ export class Sincronizador {
     return 'subido';
   }
 
+  /** Entregas y precierre van por función del servidor; lo demás, inserción idempotente. */
+  private async enviar(item: ItemOutbox): Promise<void> {
+    if (item.tabla === 'precierre') {
+      const { p_sesion_id, p_efectivo_declarado, p_id, p_creado_en } = item.fila;
+      await this.api.rpc('precerrar_caja', {
+        p_sesion_id,
+        p_efectivo_declarado,
+        p_id,
+        p_creado_en,
+      });
+    } else if (item.tabla === 'movimientos_caja') {
+      await this.api.rpc('registrar_movimiento_caja', { p: item.fila });
+    } else {
+      await this.api.insertar(item.tabla, [item.fila]);
+    }
+  }
+
   private async marcar(item: ItemOutbox, estado: 'subido' | 'rechazado', mensaje?: string) {
     const id = String(item.fila.id);
     const sync: EstadoSyncPago = estado;
     await this.db.transaction(
       'rw',
-      [this.db.outbox, this.db.pagos, this.db.gastos, this.db.novedades],
+      [this.db.outbox, this.db.pagos, this.db.gastos, this.db.novedades, this.db.movimientos],
       async () => {
         await this.db.outbox.update(item.seq as number, { estado, mensaje: mensaje ?? '' });
         const cambios = { estado: sync, mensaje: mensaje ?? '' };
         if (item.tabla === 'pagos') await this.db.pagos.update(id, cambios);
         if (item.tabla === 'gastos') await this.db.gastos.update(id, cambios);
         if (item.tabla === 'novedades_cliente') await this.db.novedades.update(id, cambios);
+        if (item.tabla === 'movimientos_caja') await this.db.movimientos.update(id, cambios);
       },
     );
   }
@@ -357,7 +375,29 @@ export async function reemplazarEstado(db: KuadraDB, d: DescargaRuta): Promise<v
     await db.plantillas.bulkPut(d.plantillas ?? []);
 
     await db.guardarMeta('org', d.org);
-    await db.guardarMeta('sesion_caja', d.sesion_abierta ?? null);
+    // Un precierre hecho aquí y aún sin enviar manda sobre lo que diga el servidor.
+    const precierre = enCola.find(
+      (i) =>
+        i.tabla === 'precierre' &&
+        i.estado === 'pendiente' &&
+        i.fila.p_sesion_id === d.sesion_abierta?.id,
+    );
+    await db.guardarMeta(
+      'sesion_caja',
+      d.sesion_abierta && precierre
+        ? {
+            ...d.sesion_abierta,
+            estado: 'precerrada',
+            efectivo_declarado: Number(precierre.fila.p_efectivo_declarado),
+            precierre_local: true,
+          }
+        : (d.sesion_abierta ?? null),
+    );
+    await db.guardarMeta('movimientos_servidor', d.movimientos_sesion ?? []);
+    await db.guardarMeta('gastos_servidor', d.gastos_sesion ?? []);
+    await db.guardarMeta('sesion_cerrada', d.sesion_cerrada ?? null);
+    await db.guardarMeta('tope_gasto', d.tope_gasto ?? null);
+    await db.movimientos.filter((m) => m.estado === 'subido').delete();
     await db.guardarMeta('ultima_descarga', d.generado_en);
     await db.guardarMeta('rechazos', d.rechazos ?? []);
 

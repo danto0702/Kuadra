@@ -29,6 +29,12 @@ Las pruebas de extremo a extremo (`apps/web/e2e`) recorren una jornada completa 
 - Dueños y administradores entran con "Entrar con correo" y crean un PIN local del dispositivo.
 - La demostración entra como administradora y trae comprobantes ficticios marcados "DEMO".
 
+## Caja (etapa 5)
+
+Apertura, entregas parciales, precierre sin señal, arqueo ciego, cierre con tratamiento de la diferencia y cuenta del cobrador. Reglas en [`docs/CAJA.md`](docs/CAJA.md). Lista, pendiente de aplicar en el servidor.
+
+En la demostración, `/?demo=1&rol=cobrador` entra como cobrador y `&ciego=1` activa el arqueo ciego. `CAPTURAS=1 npm run e2e` regenera `docs/capturas/etapa5-*.png`.
+
 ## Requisitos
 
 Node 22 (ver `.nvmrc`) y npm.

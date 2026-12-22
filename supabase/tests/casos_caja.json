@@ -1,0 +1,35 @@
+{
+  "nota": "Caso compartido: lo usan kuadra_test_etapa5.sql (servidor) y caja.test.ts (teléfono). Cifras ficticias.",
+  "base_inicial": 100000,
+  "pagos": [
+    { "monto": 50000, "metodo": "efectivo" },
+    { "monto": 12000, "metodo": "efectivo" },
+    { "monto": 20000, "metodo": "efectivo", "anulado": true },
+    { "monto": 30000, "metodo": "digital", "cuenta_destino": "negocio" },
+    { "monto": 15000, "metodo": "digital", "cuenta_destino": "cobrador" },
+    { "monto": 5000, "metodo": "digital", "cuenta_destino": "cobrador", "rechazado": true }
+  ],
+  "gastos": [
+    { "monto": 8000 },
+    { "monto": 4000, "rechazado": true },
+    { "monto": 3000, "requiere_aprobacion": true, "aprobado": true },
+    { "monto": 2000, "requiere_aprobacion": true }
+  ],
+  "movimientos": [
+    { "tipo": "inyeccion", "monto": 10000 },
+    { "tipo": "entrega_parcial", "monto": 25000, "estado_confirmacion": "confirmado" },
+    { "tipo": "entrega_parcial", "monto": 6000, "estado_confirmacion": "por_confirmar" },
+    { "tipo": "entrega_parcial", "monto": 1000, "estado_confirmacion": "rechazado" },
+    { "tipo": "desembolso_credito", "monto": 40000 }
+  ],
+  "esperado": {
+    "base_inicial": 100000,
+    "inyecciones": 10000,
+    "efectivo": 62000,
+    "digital_cobrador": 15000,
+    "desembolsos": 40000,
+    "gastos_aprobados": 11000,
+    "entregas_parciales": 25000,
+    "esperado": 111000
+  }
+}

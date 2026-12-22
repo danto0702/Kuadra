@@ -689,3 +689,141 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+
+/* ---------- Caja ---------- */
+.ecuacion {
+  display: grid;
+  margin: 0;
+  max-width: 560px;
+}
+.ecuacion__fila {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.ecuacion__fila dt {
+  min-width: 0;
+}
+.ecuacion__fila dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ecuacion__fila--total {
+  border-bottom: 0;
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+.diferencia {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.diferencia--falta {
+  color: var(--danger);
+}
+.diferencia--sobra {
+  color: var(--warn);
+}
+.diferencia--cuadra {
+  color: var(--ok);
+}
+.panel-cajas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+.panel-cajas__ruta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  min-width: 0;
+}
+.panel-cajas__cabeza,
+.cuenta__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel-cajas__cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.panel-cajas__cifras dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.panel-cajas__cifras dd {
+  margin: 0;
+  font-weight: 700;
+}
+.panel-cajas__pendiente {
+  color: var(--warn);
+  font-weight: 600;
+}
+.estado-caja {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid currentColor;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.estado-caja--abierta {
+  color: var(--ok);
+}
+.estado-caja--precerrada {
+  color: var(--warn);
+}
+.estado-caja--cerrada,
+.estado-caja--sin-abrir {
+  color: var(--muted);
+}
+.cuenta {
+  border-bottom: 1px solid var(--line-2);
+  padding-bottom: 8px;
+}
+.cuenta__nombre {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.cuenta__resumen {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.caja-detalle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@media (min-width: 1024px) {
+  .caja-detalle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .caja-detalle__ancho {
+    grid-column: 1 / -1;
+  }
+}
+.caja-detalle__recibo {
+  max-width: 100%;
+  max-height: 60dvh;
+  object-fit: contain;
+  align-self: center;
+}

@@ -118,6 +118,7 @@ export function PaginaCobros() {
               const enVerificacion = g.pagos.some((p) => p.estado_verificacion === 'rechazado');
               const puede =
                 !primero.anulado_en &&
+                caja?.estado !== 'precerrada' &&
                 !enVerificacion &&
                 primero.estado !== 'rechazado' &&
                 dentroDeVentana(primero, ventana, ahora);

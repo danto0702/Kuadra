@@ -8,6 +8,9 @@ export interface Entorno {
 }
 
 const CLAVE_DEMO = 'kuadra.demo';
+/** Opciones de la demostración: `&rol=cobrador` y `&ciego=1`. */
+const CLAVE_ROL = 'kuadra.demo.rol';
+const CLAVE_CIEGO = 'kuadra.demo.ciego';
 
 /**
  * Modo demostración: ?demo=1 en la dirección o elegido antes en este navegador.
@@ -15,8 +18,11 @@ const CLAVE_DEMO = 'kuadra.demo';
  */
 export function esDemo(): boolean {
   try {
-    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('demo') === '1') {
       window.localStorage.setItem(CLAVE_DEMO, '1');
+      window.localStorage.setItem(CLAVE_ROL, q.get('rol') === 'cobrador' ? 'cobrador' : 'admin');
+      window.localStorage.setItem(CLAVE_CIEGO, q.get('ciego') === '1' ? '1' : '0');
       return true;
     }
     return window.localStorage.getItem(CLAVE_DEMO) === '1';
@@ -31,6 +37,8 @@ export function activarDemo(): void {
 
 export function desactivarDemo(): void {
   window.localStorage.removeItem(CLAVE_DEMO);
+  window.localStorage.removeItem(CLAVE_ROL);
+  window.localStorage.removeItem(CLAVE_CIEGO);
 }
 
 /** La demostración usa su propia base local y datos ficticios en memoria: nunca toca datos reales. */
@@ -38,7 +46,16 @@ export async function crearEntorno(demo: boolean): Promise<Entorno> {
   if (demo) {
     const { ApiSimulada } = await import('../datos/apiSimulada');
     // La demostración entra como administradora (rol por defecto): muestra la bandeja y la oficina.
-    const api = new ApiSimulada({ clientes: 40, bandeja: 36 });
+    const rol = window.localStorage.getItem(CLAVE_ROL) === 'cobrador' ? 'cobrador' : 'admin';
+    const config: Record<string, unknown> =
+      window.localStorage.getItem(CLAVE_CIEGO) === '1' ? { arqueo_ciego: true } : {};
+    const api = new ApiSimulada({
+      clientes: 40,
+      bandeja: 36,
+      bandejaCajaCerrada: true,
+      rol,
+      config,
+    });
     // Permite a las pruebas de extremo a extremo inspeccionar lo que "recibió el servidor".
     (window as unknown as { __kuadraDemo?: unknown }).__kuadraDemo = api;
     return { db: new KuadraDB(NOMBRE_DB_DEMO), api, demo: true };
