@@ -4,7 +4,14 @@ import { prepararCliente } from './busqueda';
 import type { KuadraDB } from './db';
 import { relojSistema } from './reloj';
 import type { Reloj } from './reloj';
-import type { ContextoActivo, DescargaRuta, EstadoSyncPago, ItemOutbox, PagoLocal } from './tipos';
+import type {
+  ContextoActivo,
+  DescargaRuta,
+  EstadoSyncPago,
+  ItemOutbox,
+  NovedadesRuta,
+  PagoLocal,
+} from './tipos';
 
 export const MENSAJE_REFERENCIA_DUPLICADA = 'Referencia ya registrada';
 const ESPERA_BASE_MS = 2_000;
@@ -41,7 +48,7 @@ export function esperaReintento(intentos: number): number {
 function mensajeRechazo(item: ItemOutbox, err: ErrorApi): string {
   if (err.codigo === '23505' && item.tabla === 'pagos') return MENSAJE_REFERENCIA_DUPLICADA;
   if (err.codigo === '23514' && item.tabla === 'gastos') {
-    return 'Este gasto supera el tope y necesita la foto del recibo (la subida de fotos llega en la siguiente etapa).';
+    return 'Este gasto supera el tope y necesita la foto del recibo.';
   }
   if (err.estado === 403) return 'No tienes permiso para registrar esto. Habla con tu supervisor.';
   return err.message || 'El servidor rechazó este registro.';
@@ -112,6 +119,8 @@ export class Sincronizador {
         await this.descargar(r);
       }
       this.poner(r.reintentos > 0 ? 'error' : 'inactivo');
+      // Fase 2: las fotos van después de los datos y no afectan el resultado de la fase 1.
+      await this.fase2Imagenes(opc.forzar ?? false);
     } catch (err) {
       if (err instanceof ErrorApi && err.noAutorizado) {
         this.invalidar(r);
@@ -147,7 +156,6 @@ export class Sincronizador {
         return;
       }
     }
-    await this.fase2Imagenes();
   }
 
   private async subirItem(
@@ -213,10 +221,66 @@ export class Sincronizador {
     );
   }
 
-  /** Fase 2 (segundo plano): subir fotos WebP ≤150 KB a Storage. */
-  protected async fase2Imagenes(): Promise<void> {
-    // TODO(etapa siguiente): subir `gastos.foto` (y fotos de fachada/documento) a Supabase Storage
-    // y enviar después la ruta (`foto_recibo_path`). Hoy las imágenes quedan guardadas en el teléfono.
+  /** Fase 2 (segundo plano): subir fotos a Storage, con reintento. */
+  private async fase2Imagenes(forzar: boolean): Promise<void> {
+    const fotos = await this.db.fotos.where('estado').equals('pendiente').toArray();
+    for (const foto of fotos) {
+      if (!forzar && foto.proximo_intento > this.reloj.ahora()) continue;
+      const registro = await this.db.outbox.where('clave').equals(foto.clave).first();
+      if (registro?.estado === 'pendiente') continue; // primero el registro
+      if (registro?.estado === 'rechazado') continue; // se borra al descartarlo
+      try {
+        await this.api.subirArchivo(foto.path, foto.blob);
+        await this.db.fotos.delete(foto.path);
+      } catch (err) {
+        if (!(err instanceof ErrorApi)) throw err;
+        const intentos = foto.intentos + 1;
+        const definitivo = !err.transitorio && !err.noAutorizado && intentos >= 5;
+        await this.db.fotos.update(foto.path, {
+          intentos,
+          estado: definitivo ? 'rechazada' : 'pendiente',
+          proximo_intento: this.reloj.ahora() + esperaReintento(intentos),
+        });
+        if (err.transitorio || err.noAutorizado) return;
+      }
+    }
+  }
+
+  /** Espera el ciclo en curso (si hay) y hace uno nuevo que vuelve a descargar la ruta. */
+  async refrescar(): Promise<ResultadoSync> {
+    if (this.enVuelo) await this.enVuelo;
+    return this.sincronizar({ forzar: true, descargar: true });
+  }
+
+  /**
+   * Sondeo liviano: si la oficina registró pagos o se rechazó alguno desde la última descarga,
+   * vuelve a descargar la ruta.
+   */
+  async revisarNovedades(): Promise<boolean> {
+    if (!this.enLinea()) return false;
+    const contexto = await this.db.leerMeta<ContextoActivo>('contexto');
+    const ultima = await this.db.leerMeta<string>('ultima_descarga');
+    if (!contexto || !ultima) return false;
+    // Margen para registros cuya transacción empezó antes de la última descarga.
+    const desde = new Date(Date.parse(ultima) - 120_000).toISOString();
+    let n: NovedadesRuta;
+    try {
+      n = (await this.api.rpc('novedades_ruta', {
+        p_ruta_id: contexto.ruta_id,
+        p_desde: desde,
+      })) as NovedadesRuta;
+    } catch {
+      return false;
+    }
+    const conocidos = new Set((await this.db.pagos.toArray()).map((p) => p.id));
+    const vistos = new Set(
+      ((await this.db.leerMeta<Array<{ id: string }>>('rechazos')) ?? []).map((x) => x.id),
+    );
+    const hay =
+      n.pagos_oficina.some((p) => !conocidos.has(p.id)) ||
+      n.rechazos.some((x) => !vistos.has(x.id));
+    if (hay) await this.sincronizar({ descargar: true });
+    return hay;
   }
 
   // --------------------------------------------------------------- descarga
@@ -247,13 +311,13 @@ export class Sincronizador {
     window.addEventListener('online', alConectar);
     document.addEventListener('visibilitychange', alVolver);
     const reloj = window.setInterval(() => {
-      void this.db.outbox
-        .where('estado')
-        .equals('pendiente')
-        .count()
-        .then((n) => {
-          if (n > 0) void this.sincronizar();
-        });
+      void Promise.all([
+        this.db.outbox.where('estado').equals('pendiente').count(),
+        this.db.fotos.where('estado').equals('pendiente').count(),
+      ]).then(([registros, fotos]) => {
+        if (registros + fotos > 0) void this.sincronizar();
+        else if (document.visibilityState === 'visible') void this.revisarNovedades();
+      });
     }, intervaloMs);
     return () => {
       window.removeEventListener('online', alConectar);
@@ -295,11 +359,13 @@ export async function reemplazarEstado(db: KuadraDB, d: DescargaRuta): Promise<v
     await db.guardarMeta('org', d.org);
     await db.guardarMeta('sesion_caja', d.sesion_abierta ?? null);
     await db.guardarMeta('ultima_descarga', d.generado_en);
+    await db.guardarMeta('rechazos', d.rechazos ?? []);
 
     // Pagos: lo que ya subimos se reemplaza por la versión del servidor; lo pendiente se queda.
     await db.pagos.filter((p) => p.estado === 'subido' || p.base_servidor).delete();
     const pendientes = new Set((await db.pagos.toArray()).map((p) => p.id));
-    const delServidor: PagoLocal[] = d.pagos_sesion
+    const unicos = new Map([...d.pagos_sesion, ...(d.pagos_oficina ?? [])].map((p) => [p.id, p]));
+    const delServidor: PagoLocal[] = [...unicos.values()]
       .filter((p) => !pendientes.has(p.id))
       .map((p) => ({
         ...(p as PagoLocal),

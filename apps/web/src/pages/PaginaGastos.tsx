@@ -109,7 +109,7 @@ export function PaginaGastos() {
             onChange={(e) => void alElegirFoto(e.target.files?.[0])}
           />
           {nombreFoto ? (
-            <p className="campo__ayuda">{nombreFoto}. Se guarda en este teléfono.</p>
+            <p className="campo__ayuda">{nombreFoto}. Se enviará cuando haya señal.</p>
           ) : null}
         </div>
         {error ? (

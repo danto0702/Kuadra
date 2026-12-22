@@ -4,6 +4,7 @@ import { useApp, useConfig, useOrg } from '../app/contexto';
 import { useAhora } from '../app/useRuta';
 import { enlaceWhatsApp, textoComprobante } from '../datos/comprobante';
 import { aEntero, fechaCorta, pesosTxt } from '../datos/formato';
+import { comprimirFoto } from '../datos/imagen';
 import {
   MOTIVOS_ANULACION,
   dentroDeVentana,
@@ -51,6 +52,8 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
   const [banco, setBanco] = useState('');
   const [bancoOtro, setBancoOtro] = useState('');
   const [referencia, setReferencia] = useState('');
+  const [foto, setFoto] = useState<Blob | null>(null);
+  const [avisoFoto, setAvisoFoto] = useState('');
   const [verQr, setVerQr] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -61,6 +64,7 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
     [config.bancos],
   );
   const nombre = nombreDe(fila);
+  const fotoObligatoria = config.foto_comprobante_obligatoria === true;
   const parteDigital = metodo === 'mixto' ? monto - efectivo : monto;
   const requiereDigital = metodo === 'digital' || metodo === 'mixto';
 
@@ -87,6 +91,20 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
     setEditando(null);
   }
 
+  async function alElegirFoto(archivo: File | undefined) {
+    setFoto(null);
+    setAvisoFoto('');
+    if (!archivo) return;
+    setAvisoFoto('Preparando la foto…');
+    const comprimida = await comprimirFoto(archivo);
+    setFoto(comprimida);
+    setAvisoFoto(
+      comprimida
+        ? `Foto lista (${Math.round(comprimida.size / 1024)} KB). Se enviará cuando haya señal.`
+        : 'No pudimos preparar la foto. Inténtalo de nuevo.',
+    );
+  }
+
   async function confirmar() {
     if (!metodo || guardando) return;
     setError(null);
@@ -95,6 +113,7 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
       cuenta_destino: cuenta ?? undefined,
       banco: bancoFinal,
       referencia,
+      foto,
     };
     let partes: ParteCobro[];
     if (metodo === 'efectivo') partes = [{ metodo: 'efectivo', monto }];
@@ -108,6 +127,10 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
         { metodo: 'efectivo', monto: efectivo },
         { metodo: 'digital', monto: monto - efectivo, ...digital },
       ];
+    }
+    if (metodo !== 'efectivo' && fotoObligatoria && !foto) {
+      setError('Toma la foto del comprobante para continuar.');
+      return;
     }
     const credito = fila.credito;
     if (!credito) return;
@@ -310,6 +333,24 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
             autoCapitalize="characters"
             autoComplete="off"
           />
+          <div className="campo">
+            <label className="campo__etiqueta" htmlFor="cobro-foto">
+              Foto del comprobante ({fotoObligatoria ? 'obligatoria' : 'opcional'})
+            </label>
+            <input
+              id="cobro-foto"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="campo__entrada campo__archivo"
+              onChange={(e) => void alElegirFoto(e.target.files?.[0])}
+            />
+            {avisoFoto ? (
+              <p className="campo__ayuda" role="status">
+                {avisoFoto}
+              </p>
+            ) : null}
+          </div>
           <Boton variante="secundario" icono="qr" onClick={() => setVerQr(true)}>
             Mostrar QR del negocio
           </Boton>

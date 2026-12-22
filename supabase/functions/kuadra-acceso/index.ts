@@ -49,6 +49,8 @@ const deps: DepsAcceso = {
       password: contrasena,
     });
     if (error || !data.session) {
+      if ((error as { code?: string } | null)?.code === 'user_banned')
+        return { ok: false, transitorio: false, desactivada: true };
       const transitorio = (error?.status ?? 0) >= 500 || error?.name === 'AuthRetryableFetchError';
       return { ok: false, transitorio };
     }
@@ -69,6 +71,17 @@ const deps: DepsAcceso = {
       .eq('id', id)
       .maybeSingle();
     return (data as { id: string; usuario: string; nombre: string } | null) ?? null;
+  },
+  async tieneMembresiaActiva(id) {
+    const { data, error } = await kuadra
+      .from('membresias')
+      .select('org_id, organizaciones!inner(activa)')
+      .eq('perfil_id', id)
+      .eq('activo', true)
+      .eq('organizaciones.activa', true)
+      .limit(1);
+    if (error) throw new Error('membresias');
+    return (data ?? []).length > 0;
   },
 };
 

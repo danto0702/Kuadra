@@ -32,6 +32,12 @@ export interface ApiKuadra {
   /** Intenta renovar el access token. Devuelve null si ya no es posible (sesión inválida). */
   refrescarSesion(): Promise<Tokens | null>;
   cerrarSesion(): Promise<void>;
+  /** Dueños y administradores: correo y contraseña. Mismos errores que `acceso`. */
+  accesoCorreo(correo: string, contrasena: string): Promise<RespuestaAcceso>;
+  /** Sube un comprobante o recibo al bucket privado. Si ya existe, no falla. */
+  subirArchivo(path: string, archivo: Blob): Promise<void>;
+  /** URL temporal firmada para ver un archivo del bucket. */
+  urlArchivo(path: string): Promise<string>;
   mis_contextos(): Promise<ContextoOrg[]>;
   descargar_ruta(rutaId: string): Promise<DescargaRuta>;
   /** Inserción idempotente (ON CONFLICT (id) DO NOTHING). */

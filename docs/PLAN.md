@@ -47,7 +47,7 @@ Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas.
 | 1 | Esquema Supabase, RLS multi-empresa, auditoría encadenada, prohibición de DELETE | Pruebas: una organización no lee datos de otra; DELETE financiero falla | Hecha: desplegada en el proyecto de CuentaFacil, schema `kuadra` (`npm run test:db`) |
 | 2 | Motor de créditos (`@kuadra/dominio`): frecuencias, festivos CO, modalidades, FIFO, renovaciones | >1.000 casos de propiedades sin descuadre de un peso | Hecha: motor TS (`docs/MOTOR.md`) + funciones de servidor desplegadas |
 | 3 | App del cobrador offline: ruta, cobro en ≤3 toques, mixto, gastos, novedades | Jornada en modo avión sincroniza sin duplicados | Hecha: probada contra el servidor real (acceso con PIN, bloqueo, permisos, ruta, cobro offline sincronizado, anulación, referencia duplicada, cierre de sesiones) |
-| 4 | Bandeja de verificación (triage) y reversión | 30 comprobantes en <1 min con teclado | Pendiente |
+| 4 | Bandeja de verificación (triage) y reversión | 30 comprobantes en <1 min con teclado | Hecha: desplegada y probada contra el servidor real (bandeja, alertas, fotos en Storage, rechazo que restaura el saldo, pagos de oficina, entrada con correo) |
 | 5 | Cierre de caja, arqueo ciego, congelamiento | Ítems de caja del checklist verificados | Pendiente |
 | 6 | Mapa y orden de ruta | Reordenar en mapa actualiza la lista | Pendiente |
 | 7 | KPIs, exportación Excel/CSV/PDF, comprobantes WhatsApp/PDF | Exportación completa de cartera | Pendiente |

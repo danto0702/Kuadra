@@ -12,12 +12,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ErrorApi } from '../datos/api';
 import { PIN_DEMO, USUARIO_DEMO } from '../datos/demo';
 import type { KuadraDB } from '../datos/db';
+import { ColaDecisiones } from '../datos/decisiones';
 import { reemplazarEstado, Sincronizador } from '../datos/sync';
 import type {
   ContextoActivo,
   ContextoOrg,
   OrgConfig,
   Organizacion,
+  Rechazo,
+  RespuestaAcceso,
   RutaResumen,
 } from '../datos/tipos';
 import type { Entorno as EntornoDatos } from '../datos/operaciones';
@@ -25,7 +28,7 @@ import { ErrorDatosBorrados, ServicioAcceso, VERSION_TERMINOS } from '../segurid
 import { desactivarDemo } from './entorno';
 import type { Entorno } from './entorno';
 
-export type Fase = 'iniciando' | 'acceso' | 'bloqueada' | 'elegir' | 'lista';
+export type Fase = 'iniciando' | 'acceso' | 'crear-pin' | 'bloqueada' | 'elegir' | 'lista';
 
 export const INACTIVIDAD_MS = 5 * 60_000;
 
@@ -42,6 +45,8 @@ interface ValorApp {
   demo: boolean;
   acceso: ServicioAcceso;
   sync: Sincronizador;
+  /** Decisiones de verificación en espera de envío. */
+  cola: ColaDecisiones;
   /** Entorno para las operaciones de datos (cobros, gastos...). */
   entorno: EntornoDatos;
   perfil: PerfilApp | null;
@@ -51,6 +56,10 @@ interface ValorApp {
   aviso: string | null;
   iniciarSesion(usuario: string, pin: string, aceptoTerminos: boolean): Promise<void>;
   entrarDemo(): Promise<void>;
+  /** Acceso con correo (dueños/administradores): después se pide un PIN para este dispositivo. */
+  iniciarSesionCorreo(correo: string, contrasena: string): Promise<void>;
+  crearPin(pin: string): Promise<void>;
+  cancelarPin(): Promise<void>;
   desbloquear(pin: string): Promise<void>;
   desbloquearConBiometria(): Promise<boolean>;
   elegir(org: ContextoOrg, ruta: RutaResumen): Promise<void>;
@@ -71,8 +80,15 @@ export function useApp(): ValorApp {
 }
 
 /** Texto amable para un error de acceso (usuario + PIN). */
-export function mensajeAcceso(err: unknown): string {
+export function mensajeAcceso(err: unknown, conCorreo = false): string {
   if (err instanceof ErrorApi) {
+    if (err.codigo === 'cuenta_desactivada') {
+      return 'Tu cuenta está desactivada. Habla con el administrador.';
+    }
+    if (err.codigo === 'sin_organizacion') {
+      return 'Esta cuenta todavía no está vinculada a ninguna empresa en Kuadra.';
+    }
+    if (conCorreo && err.estado === 401) return 'Correo o contraseña incorrectos.';
     if (err.estado === 0) return 'Sin conexión. Para entrar por primera vez necesitas internet.';
     if (err.estado === 423) {
       const hasta = (err.detalle as { hasta?: string } | undefined)?.hasta;
@@ -135,6 +151,11 @@ export function ProveedorApp({
   );
 
   const entorno = useMemo<EntornoDatos>(() => ({ db }), [db]);
+  const cola = useMemo(
+    () => new ColaDecisiones({ db, api, alRechazar: () => void sync.refrescar() }),
+    [db, api, sync],
+  );
+  const pendienteCorreo = useRef<RespuestaAcceso | null>(null);
 
   const borrarYVolver = useCallback(
     async (mensaje: string | null) => {
@@ -267,6 +288,39 @@ export function ProveedorApp({
     [iniciarSesion],
   );
 
+  const iniciarSesionCorreo = useCallback(
+    async (correo: string, contrasena: string) => {
+      pendienteCorreo.current = await api.accesoCorreo(correo.trim(), contrasena);
+      setAviso(null);
+      setFase('crear-pin');
+    },
+    [api],
+  );
+
+  const crearPin = useCallback(
+    async (pin: string) => {
+      const respuesta = pendienteCorreo.current;
+      if (!respuesta) {
+        setFase('acceso');
+        return;
+      }
+      const reg = await acceso.crearSesionLocal(pin, respuesta, {
+        terminos_en: new Date().toISOString(),
+        mayor_de_18: true,
+        version: VERSION_TERMINOS,
+      });
+      pendienteCorreo.current = null;
+      await entrarAlContexto(reg);
+    },
+    [acceso, entrarAlContexto],
+  );
+
+  const cancelarPin = useCallback(async () => {
+    pendienteCorreo.current = null;
+    await api.cerrarSesion().catch(() => undefined);
+    setFase('acceso');
+  }, [api]);
+
   const desbloquear = useCallback(
     async (pin: string) => {
       try {
@@ -324,6 +378,12 @@ export function ProveedorApp({
     return detener;
   }, [fase, sync]);
 
+  // Envía las decisiones de verificación vencidas (también las que quedaron antes de recargar).
+  useEffect(() => {
+    if (fase !== 'lista') return;
+    return cola.iniciar();
+  }, [fase, cola]);
+
   // Bloqueo por inactividad (5 min).
   useEffect(() => {
     if (fase !== 'lista') return;
@@ -355,6 +415,7 @@ export function ProveedorApp({
     demo,
     acceso,
     sync,
+    cola,
     entorno,
     perfil,
     contexto,
@@ -362,6 +423,9 @@ export function ProveedorApp({
     aviso,
     iniciarSesion,
     entrarDemo,
+    iniciarSesionCorreo,
+    crearPin,
+    cancelarPin,
     desbloquear,
     desbloquearConBiometria,
     elegir,
@@ -391,11 +455,22 @@ export function useConfig(): OrgConfig {
 export function usePendientes(): { pendientes: number; rechazados: number } {
   const { db } = useApp();
   const r = useLiveQuery(async () => {
-    const [pendientes, rechazados] = await Promise.all([
+    const [pendientes, rechazados, verificacion] = await Promise.all([
       db.outbox.where('estado').equals('pendiente').count(),
       db.outbox.where('estado').equals('rechazado').count(),
+      rechazosSinVer(db),
     ]);
-    return { pendientes, rechazados };
+    return { pendientes, rechazados: rechazados + verificacion.length };
   }, [db]);
   return r ?? { pendientes: 0, rechazados: 0 };
+}
+
+/** Pagos rechazados en verificación que esta persona aún no ha marcado como vistos. */
+export async function rechazosSinVer(db: KuadraDB): Promise<Rechazo[]> {
+  const [todos, vistos] = await Promise.all([
+    db.leerMeta<Rechazo[]>('rechazos'),
+    db.leerMeta<string[]>('rechazos_vistos'),
+  ]);
+  const ya = new Set(vistos ?? []);
+  return (todos ?? []).filter((r) => !ya.has(r.id));
 }

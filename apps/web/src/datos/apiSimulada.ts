@@ -10,7 +10,9 @@ import type {
   Cuota,
   DescargaRuta,
   Organizacion,
+  Rechazo,
   RespuestaAcceso,
+  Rol,
   TablaServidor,
   Tokens,
 } from './tipos';
@@ -21,8 +23,11 @@ import type {
  * Imita las reglas del servidor que importan al cliente: inserción idempotente por id,
  * índice único de referencias (23505) y asignación FIFO de abonos.
  */
-export { USUARIO_DEMO, PIN_DEMO } from './demo';
-import { USUARIO_DEMO, PIN_DEMO } from './demo';
+export { USUARIO_DEMO, PIN_DEMO, CORREO_DEMO, CONTRASENA_DEMO } from './demo';
+import { USUARIO_DEMO, PIN_DEMO, CORREO_DEMO, CONTRASENA_DEMO } from './demo';
+import { bandejaDemo, ID_SESION_ANTERIOR, sembrarBandeja } from './bandejaDemo';
+import type { PagoServidor } from './bandejaDemo';
+export { ID_SESION_ANTERIOR };
 export const REFERENCIA_DUPLICADA_DEMO = { banco: 'Nequi', referencia: 'DUP-100' };
 
 export interface OpcionesSimulada {
@@ -32,6 +37,10 @@ export interface OpcionesSimulada {
   rutas?: number;
   reloj?: Reloj;
   config?: Record<string, unknown>;
+  /** Rol de la persona que entra. La demostración entra como administradora para ver todo. */
+  rol?: Rol;
+  /** Comprobantes ficticios pendientes de verificar (para la bandeja). */
+  bandeja?: number;
 }
 
 type Fila = Record<string, unknown>;
@@ -68,16 +77,6 @@ function normalizarRef(ref: string): string {
   return ref.replace(/[\s-]/g, '').toUpperCase();
 }
 
-interface PagoServidor extends Fila {
-  id: string;
-  credito_id: string;
-  monto: number;
-  banco?: string | null;
-  referencia?: string | null;
-  anulado_en?: string | null;
-  estado_verificacion?: string;
-}
-
 export class ApiSimulada implements ApiKuadra {
   /** Filas aceptadas, por tabla (sin duplicados por id). */
   readonly recibidos: Record<TablaServidor, Fila[]> = {
@@ -106,12 +105,16 @@ export class ApiSimulada implements ApiKuadra {
   private contadorTokens = 0;
   private intentosFallidos = 0;
   private readonly oyentes = new Set<(t: Tokens) => void>();
+  private readonly rol: Rol;
+  /** Archivos del bucket: path -> contenido (o URL ya lista, en los ficticios). */
+  readonly archivos = new Map<string, Blob | string>();
 
   constructor(opciones: OpcionesSimulada = {}) {
     this.latenciaMs = opciones.latenciaMs ?? 0;
     this.cajaAbierta = opciones.cajaAbierta ?? true;
     this.reloj = opciones.reloj ?? relojSistema;
     this.cantidadRutas = opciones.rutas ?? 1;
+    this.rol = opciones.rol ?? 'admin';
     this.org = {
       id: ID_ORG,
       nombre: 'Negocio de demostración (ficticio)',
@@ -126,6 +129,17 @@ export class ApiSimulada implements ApiKuadra {
       },
     };
     this.sembrar(opciones.clientes ?? 12);
+    if (opciones.bandeja) {
+      for (const p of sembrarBandeja(
+        opciones.bandeja,
+        this.reloj.ahora(),
+        this.clientes,
+        this.creditos,
+        this.archivos,
+      )) {
+        this.aplicarPagoServidor(p);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- semilla
@@ -193,6 +207,7 @@ export class ApiSimulada implements ApiKuadra {
         estado_verificacion: 'por_verificar',
         grupo_pago_id: idDet('0000f002', 1),
         sesion_caja_id: ID_SESION_CAJA,
+        synced_at: new Date(this.reloj.ahora() - 60_000).toISOString(),
       });
     }
   }
@@ -210,6 +225,120 @@ export class ApiSimulada implements ApiKuadra {
     }
     this.asignaciones.set(pago.id, asignaciones);
     this.pagos.push(pago);
+  }
+
+  private vigentes(): PagoServidor[] {
+    return this.pagos.filter((p) => !p.anulado_en && p.estado_verificacion !== 'rechazado');
+  }
+
+  private revertir(pago: PagoServidor): void {
+    for (const a of this.asignaciones.get(pago.id) ?? []) {
+      const c = this.cuotas.find((x) => x.id === a.cuotaId);
+      if (c) c.pagado -= a.monto;
+    }
+  }
+
+  private referenciaUsada(banco: unknown, referencia: unknown): boolean {
+    const ref = typeof referencia === 'string' ? normalizarRef(referencia) : '';
+    const de = (v: unknown) =>
+      String(v ?? '')
+        .trim()
+        .toLowerCase();
+    return (
+      !!ref &&
+      this.vigentes().some(
+        (p) =>
+          typeof p.referencia === 'string' &&
+          normalizarRef(p.referencia) === ref &&
+          de(p.banco) === de(banco),
+      )
+    );
+  }
+
+  private novedades(desde: string | null) {
+    const hoy = this.hoy();
+    const despues = (v: unknown) => !desde || String(v) > desde;
+    return {
+      generado_en: new Date(this.reloj.ahora()).toISOString(),
+      pagos_oficina: this.vigentes().filter(
+        (p) =>
+          p.origen === 'oficina' &&
+          hoyISO(Date.parse(String(p.synced_at)), this.org.zona_horaria) === hoy &&
+          despues(p.synced_at),
+      ) as DescargaRuta['pagos_sesion'],
+      rechazos: this.pagos
+        .filter((p) => p.estado_verificacion === 'rechazado' && despues(p.verificado_en))
+        .map((p): Rechazo => ({
+          id: p.id,
+          cliente_id: String(p.cliente_id),
+          credito_id: p.credito_id,
+          monto: p.monto,
+          banco: p.banco ?? null,
+          referencia: p.referencia ?? null,
+          motivo: String(p.motivo_rechazo),
+          rechazado_en: String(p.verificado_en),
+          client_created_at: (p.client_created_at as string | undefined) ?? null,
+        })),
+    };
+  }
+
+  private verificarPago(args: Record<string, unknown>): null {
+    if (this.rol !== 'admin' && this.rol !== 'supervisor') {
+      throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
+    }
+    const pago = this.pagos.find((p) => p.id === args.p_pago_id);
+    if (!pago) throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
+    if (pago.estado_verificacion !== 'por_verificar' || pago.anulado_en) {
+      throw new ErrorApi(400, 'El pago no esta pendiente de verificacion', '55000');
+    }
+    const motivo = String(args.p_motivo ?? '').trim();
+    if (!args.p_aprobar && !motivo) {
+      throw new ErrorApi(400, 'El motivo de rechazo es obligatorio', '22023');
+    }
+    pago.estado_verificacion = args.p_aprobar ? 'verificado' : 'rechazado';
+    pago.verificado_en = new Date(this.reloj.ahora()).toISOString();
+    if (!args.p_aprobar) {
+      pago.motivo_rechazo = motivo;
+      this.revertir(pago);
+    }
+    return null;
+  }
+
+  private pagoOficina(p: Fila): string {
+    if (this.rol !== 'admin' && this.rol !== 'supervisor') {
+      throw new ErrorApi(403, 'Credito no encontrado o sin permiso', '42501');
+    }
+    const id = String(p.id);
+    if (this.pagos.some((x) => x.id === id)) return id;
+    const credito = this.creditos.find((c) => c.id === p.credito_id);
+    if (!credito) throw new ErrorApi(403, 'Credito no encontrado o sin permiso', '42501');
+    const monto = Number(p.monto);
+    const saldo = this.cuotasDe(credito.id).reduce((s, q) => s + (q.valor - q.pagado), 0);
+    if (!Number.isInteger(monto) || monto <= 0 || monto > saldo) {
+      throw new ErrorApi(400, 'El monto supera el saldo del credito', '22023');
+    }
+    const digital = p.metodo === 'digital';
+    if (digital && this.referenciaUsada(p.banco, p.referencia)) {
+      throw new ErrorApi(409, 'duplicate key "pagos_referencia_uq"', '23505');
+    }
+    const ahora = new Date(this.reloj.ahora()).toISOString();
+    this.aplicarPagoServidor({
+      ...p,
+      id,
+      credito_id: credito.id,
+      cliente_id: credito.cliente_id,
+      ruta_id: idRuta(1),
+      monto,
+      origen: 'oficina',
+      sesion_caja_id: null,
+      cobrador_id: null,
+      cuenta_destino: digital ? 'negocio' : null,
+      estado_verificacion: digital ? 'verificado' : 'no_aplica',
+      grupo_pago_id: id,
+      client_created_at: ahora,
+      synced_at: ahora,
+    });
+    return id;
   }
 
   // ------------------------------------------------------ control para pruebas
@@ -280,6 +409,30 @@ export class ApiSimulada implements ApiKuadra {
     };
   }
 
+  async accesoCorreo(correo: string, contrasena: string): Promise<RespuestaAcceso> {
+    if (correo.trim().toLowerCase() !== CORREO_DEMO || contrasena !== CONTRASENA_DEMO) {
+      throw new ErrorApi(401, 'credenciales', 'credenciales');
+    }
+    const t = this.nuevosTokens();
+    this.token = t.access_token;
+    return {
+      ...t,
+      perfil: { id: ID_PERFIL, usuario: 'admin.demo', nombre: 'Dueña de demostración' },
+    };
+  }
+
+  async subirArchivo(path: string, archivo: Blob): Promise<void> {
+    await this.pasar();
+    if (!this.archivos.has(path)) this.archivos.set(path, archivo);
+  }
+
+  async urlArchivo(path: string): Promise<string> {
+    await this.pasar();
+    const a = this.archivos.get(path);
+    if (a === undefined) throw new ErrorApi(404, 'Archivo no disponible');
+    return typeof a === 'string' ? a : URL.createObjectURL(a);
+  }
+
   private nuevosTokens(): Tokens {
     this.contadorTokens += 1;
     return {
@@ -317,7 +470,7 @@ export class ApiSimulada implements ApiKuadra {
       {
         org_id: ID_ORG,
         org_nombre: this.org.nombre,
-        rol: 'cobrador',
+        rol: this.rol,
         config: structuredClone(this.org.config),
         rutas: Array.from({ length: this.cantidadRutas }, (_, i) => ({
           id: idRuta(i + 1),
@@ -330,9 +483,6 @@ export class ApiSimulada implements ApiKuadra {
 
   async descargar_ruta(rutaId: string): Promise<DescargaRuta> {
     await this.pasar();
-    const vigentes = this.pagos.filter(
-      (p) => !p.anulado_en && p.estado_verificacion !== 'rechazado',
-    );
     const creditos = this.creditos.map((c) => {
       const cuotas = this.cuotasDe(c.id);
       const saldo = cuotas.reduce((s, q) => s + (q.valor - q.pagado), 0);
@@ -352,7 +502,11 @@ export class ApiSimulada implements ApiKuadra {
       creditos: creditos.filter((c) => idsConSaldo.has(c.id)),
       cuotas: this.cuotas.filter((c) => c.valor - c.pagado > 0 && idsConSaldo.has(c.credito_id)),
       plantillas: [],
-      pagos_sesion: (this.cajaAbierta ? vigentes : []) as DescargaRuta['pagos_sesion'],
+      pagos_sesion: (this.cajaAbierta
+        ? this.pagos.filter((x) => x.sesion_caja_id === ID_SESION_CAJA && !x.anulado_en)
+        : []) as DescargaRuta['pagos_sesion'],
+      pagos_oficina: this.novedades(null).pagos_oficina,
+      rechazos: this.novedades(null).rechazos,
     });
   }
 
@@ -365,7 +519,12 @@ export class ApiSimulada implements ApiKuadra {
       if (this.recibidos[tabla].some((f) => f.id === id)) continue; // ignore-duplicates
       if (tabla === 'pagos') this.validarPago(fila);
       this.recibidos[tabla].push(structuredClone(fila));
-      if (tabla === 'pagos') this.aplicarPagoServidor(structuredClone(fila));
+      if (tabla === 'pagos') {
+        this.aplicarPagoServidor({
+          ...structuredClone(fila),
+          synced_at: new Date(this.reloj.ahora()).toISOString(),
+        });
+      }
     }
   }
 
@@ -377,28 +536,12 @@ export class ApiSimulada implements ApiKuadra {
     if (!this.creditos.some((c) => c.id === fila.credito_id)) {
       throw new ErrorApi(409, 'crédito inexistente', '23503');
     }
-    const ref = typeof fila.referencia === 'string' ? normalizarRef(fila.referencia) : '';
-    if (ref) {
-      const banco = String(fila.banco ?? '')
-        .trim()
-        .toLowerCase();
-      const repetido = this.pagos.some(
-        (p) =>
-          !p.anulado_en &&
-          p.estado_verificacion !== 'rechazado' &&
-          typeof p.referencia === 'string' &&
-          normalizarRef(p.referencia) === ref &&
-          String(p.banco ?? '')
-            .trim()
-            .toLowerCase() === banco,
+    if (this.referenciaUsada(fila.banco, fila.referencia)) {
+      throw new ErrorApi(
+        409,
+        'duplicate key value violates unique constraint "pagos_referencia_uq"',
+        '23505',
       );
-      if (repetido) {
-        throw new ErrorApi(
-          409,
-          'duplicate key value violates unique constraint "pagos_referencia_uq"',
-          '23505',
-        );
-      }
     }
   }
 
@@ -415,11 +558,19 @@ export class ApiSimulada implements ApiKuadra {
         throw new ErrorApi(400, 'El motivo de anulación es obligatorio', '22023');
       }
       pago.anulado_en = new Date(this.reloj.ahora()).toISOString();
-      for (const a of this.asignaciones.get(pago.id) ?? []) {
-        const c = this.cuotas.find((x) => x.id === a.cuotaId);
-        if (c) c.pagado -= a.monto;
-      }
+      this.revertir(pago);
       return null;
+    }
+    if (nombre === 'bandeja_verificacion') {
+      if (this.rol !== 'admin' && this.rol !== 'supervisor') {
+        throw new ErrorApi(403, 'Sin permiso para ver la bandeja de verificacion', '42501');
+      }
+      return bandejaDemo(args, this.pagos, this.clientes, this.cuotas, this.archivos);
+    }
+    if (nombre === 'verificar_pago') return this.verificarPago(args);
+    if (nombre === 'registrar_pago_oficina') return this.pagoOficina(args.p as Fila);
+    if (nombre === 'novedades_ruta') {
+      return structuredClone(this.novedades((args.p_desde as string | null) ?? null));
     }
     throw new ErrorApi(404, `Función desconocida: ${nombre}`);
   }

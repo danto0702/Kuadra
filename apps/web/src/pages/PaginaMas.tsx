@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { NavLink } from 'react-router';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
-import { DESTINOS_SECUNDARIOS } from '../app/destinos';
+import { DESTINOS_SECUNDARIOS, destinosPara } from '../app/destinos';
 import { guardarTema, leerTema } from '../app/tema';
 import type { Tema } from '../app/tema';
 import { useEscritorio } from '../app/useEscritorio';
@@ -20,8 +21,13 @@ const LEGALES = [
 export function PaginaMas() {
   const [tema, setTema] = useState<Tema>(leerTema);
   const escritorio = useEscritorio();
-  const { perfil, contexto, demo, sync, bloquear, cambiarRuta, cerrarYBorrar, acceso } = useApp();
+  const { perfil, contexto, demo, sync, bloquear, cambiarRuta, cerrarYBorrar, acceso, db } =
+    useApp();
   const { pendientes } = usePendientes();
+  const sinSubir = useLiveQuery(async () => {
+    const [fotos, decisiones] = await Promise.all([db.fotos.count(), db.decisiones.count()]);
+    return { fotos, decisiones };
+  }, [db]) ?? { fotos: 0, decisiones: 0 };
   const [confirmar, setConfirmar] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [sincronizando, setSincronizando] = useState(false);
@@ -129,7 +135,7 @@ export function PaginaMas() {
             Secciones
           </h2>
           <ul className="mas__lista">
-            {DESTINOS_SECUNDARIOS.map((d) => (
+            {destinosPara(DESTINOS_SECUNDARIOS, contexto?.rol).map((d) => (
               <li key={d.ruta}>
                 <NavLink to={d.ruta} className="mas__enlace">
                   <Icono id={d.icono} />
@@ -216,6 +222,10 @@ export function PaginaMas() {
             {pendientes > 0
               ? ` Tienes ${pendientes} ${pendientes === 1 ? 'registro' : 'registros'} sin enviar que se perderían.`
               : ' No tienes registros sin enviar.'}
+            {sinSubir.fotos > 0 ? ` Fotos sin subir que se perderían: ${sinSubir.fotos}.` : ''}
+            {sinSubir.decisiones > 0
+              ? ` Decisiones de verificación sin enviar: ${sinSubir.decisiones}.`
+              : ''}
           </p>
           <div className="hoja__acciones">
             <Boton variante="peligro" onClick={() => void cerrarYBorrar()}>

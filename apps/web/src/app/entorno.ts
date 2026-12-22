@@ -37,7 +37,8 @@ export function desactivarDemo(): void {
 export async function crearEntorno(demo: boolean): Promise<Entorno> {
   if (demo) {
     const { ApiSimulada } = await import('../datos/apiSimulada');
-    const api = new ApiSimulada({ clientes: 40 });
+    // La demostración entra como administradora (rol por defecto): muestra la bandeja y la oficina.
+    const api = new ApiSimulada({ clientes: 40, bandeja: 36 });
     // Permite a las pruebas de extremo a extremo inspeccionar lo que "recibió el servidor".
     (window as unknown as { __kuadraDemo?: unknown }).__kuadraDemo = api;
     return { db: new KuadraDB(NOMBRE_DB_DEMO), api, demo: true };

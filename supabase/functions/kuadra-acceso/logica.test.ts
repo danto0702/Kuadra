@@ -14,6 +14,7 @@ function crear(over: Partial<DepsAcceso> = {}) {
     registrar: vi.fn(async () => {}),
     iniciarSesion: vi.fn(async () => ({ ok: true as const, sesion: SESION })),
     perfil: vi.fn(async () => ({ id: PERFIL, usuario: 'jperez', nombre: 'Juan Perez' })),
+    tieneMembresiaActiva: vi.fn(async () => true),
     ...over,
   };
   return deps;
@@ -122,6 +123,37 @@ describe('kuadra-acceso', () => {
     });
     expect((await manejarAcceso(pedir(OK), d)).status).toBe(503);
     expect(d.registrar).not.toHaveBeenCalled();
+  });
+  it('403 cuenta_desactivada si Auth dice que el usuario esta suspendido, sin contar fallo', async () => {
+    const d = crear({
+      iniciarSesion: vi.fn(async () => ({
+        ok: false as const,
+        transitorio: false,
+        desactivada: true,
+      })),
+    });
+    const r = await manejarAcceso(pedir(OK), d);
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({
+      error: 'cuenta_desactivada',
+      mensaje: 'Tu cuenta está desactivada. Habla con el administrador.',
+    });
+    expect(d.registrar).not.toHaveBeenCalled();
+  });
+  it('403 cuenta_desactivada sin membresia activa, sin entregar tokens', async () => {
+    const d = crear({ tieneMembresiaActiva: vi.fn(async () => false) });
+    const r = await manejarAcceso(pedir(OK), d);
+    expect(r.status).toBe(403);
+    const cuerpo = await r.json();
+    expect(cuerpo.error).toBe('cuenta_desactivada');
+    expect(cuerpo).not.toHaveProperty('access_token');
+  });
+  it('con PIN incorrecto no se consulta la membresia', async () => {
+    const d = crear({
+      iniciarSesion: vi.fn(async () => ({ ok: false as const, transitorio: false })),
+    });
+    expect((await manejarAcceso(pedir(OK), d)).status).toBe(401);
+    expect(d.tieneMembresiaActiva).not.toHaveBeenCalled();
   });
   it('400 ante formato invalido, JSON roto, campos extra o metodo equivocado, sin tocar la base', async () => {
     const d = crear();

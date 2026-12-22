@@ -17,7 +17,10 @@ export type Preparacion = {
 
 export type Sesion = { access_token: string; refresh_token: string; expires_at: number };
 
-export type ResultadoSesion = { ok: true; sesion: Sesion } | { ok: false; transitorio: boolean };
+export type ResultadoSesion =
+  { ok: true; sesion: Sesion } | { ok: false; transitorio: boolean; desactivada?: boolean };
+
+export const MENSAJE_DESACTIVADA = 'Tu cuenta está desactivada. Habla con el administrador.';
 
 export type DepsAcceso = {
   pepper: string;
@@ -26,6 +29,8 @@ export type DepsAcceso = {
   registrar(usuario: string, ipHash: string, exito: boolean): Promise<void>;
   iniciarSesion(correo: string, contrasena: string): Promise<ResultadoSesion>;
   perfil(id: string): Promise<{ id: string; usuario: string; nombre: string } | null>;
+  /** true si la persona tiene al menos una membresia activa en una organizacion activa. */
+  tieneMembresiaActiva(id: string): Promise<boolean>;
 };
 
 export async function manejarAcceso(req: Request, deps: DepsAcceso): Promise<Response> {
@@ -73,6 +78,8 @@ export async function manejarAcceso(req: Request, deps: DepsAcceso): Promise<Res
       await derivarContrasena(deps.pepper, prep.perfilId, pin),
     );
     if (!resultado.ok) {
+      // Usuario suspendido en Auth: no es un fallo de PIN ni una caida del servicio.
+      if (resultado.desactivada) return desactivada(cors.cabeceras);
       if (resultado.transitorio)
         return error(
           503,
@@ -88,6 +95,8 @@ export async function manejarAcceso(req: Request, deps: DepsAcceso): Promise<Res
     }
 
     await deps.registrar(usuario, ipHash, true);
+    // Solo se revela tras un PIN correcto. No se entregan tokens.
+    if (!(await deps.tieneMembresiaActiva(prep.perfilId))) return desactivada(cors.cabeceras);
     const perfil = await deps.perfil(prep.perfilId);
     if (perfil === null) return error(500, 'interno', 'Error interno.', cors.cabeceras);
     return responder(
@@ -103,6 +112,10 @@ export async function manejarAcceso(req: Request, deps: DepsAcceso): Promise<Res
   } catch {
     return error(500, 'interno', 'Error interno.', cors.cabeceras);
   }
+}
+
+function desactivada(cabeceras: Record<string, string>): Response {
+  return error(403, 'cuenta_desactivada', MENSAJE_DESACTIVADA, cabeceras);
 }
 
 function credenciales(cabeceras: Record<string, string>): Response {

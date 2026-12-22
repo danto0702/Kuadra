@@ -1,5 +1,6 @@
 import { diasMora } from '@kuadra/dominio';
 import { coincide, textoBusqueda } from './busqueda';
+import { hoyISO } from './reloj';
 import { cuotasConPendientes, pagoVigente, saldoDe } from './saldo';
 import type { CuotaVista } from './saldo';
 import type { ClienteLocal, Credito, Cuota, PagoLocal } from './tipos';
@@ -53,7 +54,10 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
   }
   const pagosDe = new Map<string, PagoLocal[]>();
   for (const p of e.pagos) {
-    if (e.sesionCajaId && p.sesion_caja_id !== e.sesionCajaId) continue;
+    // Los pagos de oficina no tienen sesión de caja: cuentan el día en que se registran.
+    if (p.origen === 'oficina') {
+      if (hoyISO(p.creado_ms) !== e.hoy) continue;
+    } else if (e.sesionCajaId && p.sesion_caja_id !== e.sesionCajaId) continue;
     const l = pagosDe.get(p.cliente_id);
     if (l) l.push(p);
     else pagosDe.set(p.cliente_id, [p]);
@@ -91,7 +95,8 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
     const mora = diasMora(cuotasPrincipal, e.hoy, gracia);
     const pagosHoy = (pagosDe.get(cliente.id) ?? []).filter(pagoVigente);
     const cobradoHoy = pagosHoy.reduce((s, p) => s + p.monto, 0);
-    cobradoTotal += cobradoHoy;
+    // El total "Cobrado hoy" del cobrador no incluye lo que entró por la oficina.
+    cobradoTotal += pagosHoy.filter((p) => p.origen !== 'oficina').reduce((s, p) => s + p.monto, 0);
     exigibleTotal += exigible;
 
     let estado: EstadoFila = null;

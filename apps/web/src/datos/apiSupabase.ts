@@ -10,6 +10,8 @@ export const URL_SUPABASE =
 export const CLAVE_PUBLICABLE =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_G5iw4LT4fX6uzHxmOskAjw_nvNqffbe';
 
+const BUCKET = 'kuadra-comprobantes';
+
 interface ErrorPostgrest {
   code?: string;
   message?: string;
@@ -76,6 +78,58 @@ export class ApiSupabase implements ApiKuadra {
     const datos = cuerpo as unknown as RespuestaAcceso;
     await this.establecerSesion(datos);
     return datos;
+  }
+
+  async accesoCorreo(correo: string, contrasena: string): Promise<RespuestaAcceso> {
+    const { data, error } = await this.cliente.auth.signInWithPassword({
+      email: correo,
+      password: contrasena,
+    });
+    if (error || !data.session) {
+      const estado = (error as { status?: number } | null)?.status ?? 0;
+      if ((error as { code?: string } | null)?.code === 'user_banned') {
+        throw new ErrorApi(403, 'cuenta_desactivada', 'cuenta_desactivada');
+      }
+      if (estado === 0) throw new ErrorApi(0, 'Sin conexión');
+      if (estado === 429 || estado >= 500) throw new ErrorApi(estado, 'No disponible');
+      throw new ErrorApi(401, 'credenciales', 'credenciales');
+    }
+    const { data: perfil, error: errorPerfil } = await this.cliente
+      .from('perfiles')
+      .select('id, usuario, nombre')
+      .eq('id', data.session.user.id)
+      .maybeSingle();
+    if (errorPerfil) throw new ErrorApi(500, errorPerfil.message);
+    const activa = perfil ? (await this.mis_contextos()).length > 0 : false;
+    if (!perfil || !activa) {
+      await this.cerrarSesion();
+      const codigo = perfil ? 'cuenta_desactivada' : 'sin_organizacion';
+      throw new ErrorApi(403, codigo, codigo);
+    }
+    return {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      expires_at: data.session.expires_at,
+      perfil: perfil as RespuestaAcceso['perfil'],
+    };
+  }
+
+  async subirArchivo(path: string, archivo: Blob): Promise<void> {
+    const { error } = await this.cliente.storage
+      .from(BUCKET)
+      .upload(path, archivo, { contentType: archivo.type || 'image/webp', upsert: false });
+    if (!error) return;
+    const e = error as { status?: number; statusCode?: string; message: string };
+    // Ya estaba (reintento tras perder la respuesta): se da por subido.
+    if (e.statusCode === '409' || /already exists|duplicate/i.test(e.message)) return;
+    const estado = e.statusCode && /^\d+$/.test(e.statusCode) ? Number(e.statusCode) : e.status;
+    throw new ErrorApi(estado ?? 0, e.message);
+  }
+
+  async urlArchivo(path: string): Promise<string> {
+    const { data, error } = await this.cliente.storage.from(BUCKET).createSignedUrl(path, 600);
+    if (error || !data) throw new ErrorApi(404, error?.message ?? 'Archivo no disponible');
+    return data.signedUrl;
   }
 
   async establecerSesion(tokens: Tokens): Promise<void> {

@@ -20,7 +20,10 @@ export function Marca() {
 }
 
 export function PantallaAcceso() {
-  const { iniciarSesion, entrarDemo, aviso, demo } = useApp();
+  const { iniciarSesion, iniciarSesionCorreo, entrarDemo, aviso, demo } = useApp();
+  const [conCorreo, setConCorreo] = useState(false);
+  const [correo, setCorreo] = useState('');
+  const [contrasena, setContrasena] = useState('');
   const [usuario, setUsuario] = useState('');
   const [pin, setPin] = useState('');
   const [terminos, setTerminos] = useState(false);
@@ -29,7 +32,10 @@ export function PantallaAcceso() {
   const [cargando, setCargando] = useState(false);
 
   const usuarioValido = /^[a-z0-9._-]{3,32}$/.test(usuario.trim().toLowerCase());
-  const listo = usuarioValido && pin.length === LARGO_PIN && terminos && mayor;
+  const credenciales = conCorreo
+    ? /^\S+@\S+\.\S+$/.test(correo.trim()) && contrasena.length > 0
+    : usuarioValido && pin.length === LARGO_PIN;
+  const listo = credenciales && terminos && mayor;
 
   async function enviar(e?: FormEvent) {
     e?.preventDefault();
@@ -37,10 +43,12 @@ export function PantallaAcceso() {
     setCargando(true);
     setError(null);
     try {
-      await iniciarSesion(usuario, pin, true);
+      if (conCorreo) await iniciarSesionCorreo(correo, contrasena);
+      else await iniciarSesion(usuario, pin, true);
     } catch (err) {
-      setError(mensajeAcceso(err));
+      setError(mensajeAcceso(err, conCorreo));
       setPin('');
+      setContrasena('');
     } finally {
       setCargando(false);
     }
@@ -89,23 +97,47 @@ export function PantallaAcceso() {
           </p>
         ) : null}
         <form className="acceso__form" onSubmit={(e) => void enviar(e)} noValidate>
-          <CampoTexto
-            etiqueta="Usuario"
-            value={usuario}
-            onChange={(e) => setUsuario(e.target.value)}
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            ayuda="El que te dio tu supervisor, sin espacios."
-          />
-          <EntradaPin
-            valor={pin}
-            onCambio={setPin}
-            etiqueta="PIN de 6 dígitos"
-            deshabilitado={cargando}
-            onEnter={() => void enviar()}
-          />
+          {conCorreo ? (
+            <>
+              <CampoTexto
+                etiqueta="Correo"
+                type="email"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                ayuda="Para dueños y administradores."
+              />
+              <CampoTexto
+                etiqueta="Contraseña"
+                type="password"
+                value={contrasena}
+                onChange={(e) => setContrasena(e.target.value)}
+                autoComplete="current-password"
+              />
+            </>
+          ) : (
+            <>
+              <CampoTexto
+                etiqueta="Usuario"
+                value={usuario}
+                onChange={(e) => setUsuario(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                ayuda="El que te dio tu supervisor, sin espacios."
+              />
+              <EntradaPin
+                valor={pin}
+                onCambio={setPin}
+                etiqueta="PIN de 6 dígitos"
+                deshabilitado={cargando}
+                onEnter={() => void enviar()}
+              />
+            </>
+          )}
           <fieldset className="acceso__legales">
             <legend className="solo-lectores">Aceptaciones</legend>
             <Casilla checked={terminos} onChange={(e) => setTerminos(e.target.checked)}>
@@ -132,6 +164,16 @@ export function PantallaAcceso() {
             Entrar
           </Boton>
         </form>
+        <button
+          type="button"
+          className="acceso__alterno"
+          onClick={() => {
+            setConCorreo((v) => !v);
+            setError(null);
+          }}
+        >
+          {conCorreo ? 'Entrar con usuario y PIN' : 'Entrar con correo'}
+        </button>
         {demo ? (
           <div className="acceso__demo">
             <Boton variante="secundario" onClick={() => void probarDemo()} disabled={cargando}>

@@ -64,6 +64,7 @@ const CAMPOS_PAGO = [
   'dispositivo_id',
   'lat',
   'lng',
+  'comprobante_path',
 ] as const;
 
 const CAMPOS_GASTO = [
@@ -79,6 +80,7 @@ const CAMPOS_GASTO = [
   'dispositivo_id',
   'lat',
   'lng',
+  'foto_recibo_path',
 ] as const;
 
 const CAMPOS_NOVEDAD = [
@@ -119,6 +121,16 @@ function elegir(origen: object, campos: readonly string[]): Record<string, unkno
   const salida: Record<string, unknown> = {};
   for (const c of campos) if (o[c] !== undefined) salida[c] = o[c];
   return salida;
+}
+
+/** Ruta determinista del archivo en el bucket `kuadra-comprobantes`. */
+export function rutaFoto(org: string, tipo: 'pagos' | 'gastos', id: string): string {
+  return `${org}/${tipo}/${id}.webp`;
+}
+
+/** Deja la foto en la cola de la fase 2: sube después de que su registro llegue al servidor. */
+async function encolarFoto(db: KuadraDB, path: string, clave: string, blob: Blob): Promise<void> {
+  await db.fotos.put({ path, clave, blob, estado: 'pendiente', intentos: 0, proximo_intento: 0 });
 }
 
 /** Encola de forma idempotente: la misma clave `tabla:id` nunca se encola dos veces. */
@@ -173,6 +185,8 @@ export interface ParteCobro {
   cuenta_destino?: CuentaDestino;
   banco?: string;
   referencia?: string;
+  /** Foto del comprobante (solo pago digital). */
+  foto?: Blob | null;
 }
 
 export interface EntradaCobro {
@@ -209,7 +223,7 @@ export async function registrarCobro(
 ): Promise<{ grupo_pago_id: string; pagos: PagoLocal[] }> {
   validarPartes(entrada.partes, entrada.saldoCredito);
   const reloj = e.reloj ?? relojSistema;
-  return e.db.transaction('rw', [e.db.pagos, e.db.outbox, e.db.meta], async () => {
+  return e.db.transaction('rw', [e.db.pagos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
     if (!b.caja) throw new ErrorNegocio(MENSAJE_CAJA_CERRADA);
     const grupo = b.nuevoId();
@@ -242,7 +256,10 @@ export async function registrarCobro(
         mono_ms: typeof performance !== 'undefined' ? performance.now() : undefined,
         arranque_id: ARRANQUE_ID,
       };
+      const foto = digital ? (parte.foto ?? null) : null;
+      if (foto) pago.comprobante_path = rutaFoto(pago.org_id, 'pagos', pago.id);
       await e.db.pagos.add(pago);
+      if (foto) await encolarFoto(e.db, pago.comprobante_path!, `pagos:${pago.id}`, foto);
       await encolar(e.db, 'pagos', elegir(pago, CAMPOS_PAGO), reloj.ahora());
       pagos.push(pago);
     }
@@ -304,8 +321,9 @@ export async function deshacerCobro(
       await e.db.pagos.update(p.id, { anulado_en: new Date().toISOString() });
     }
   }
-  await e.db.transaction('rw', [e.db.pagos, e.db.outbox], async () => {
+  await e.db.transaction('rw', [e.db.pagos, e.db.outbox, e.db.fotos], async () => {
     for (const p of vigentes.filter((x) => x.estado !== 'subido')) {
+      await e.db.fotos.where('clave').equals(`pagos:${p.id}`).delete();
       await e.db.outbox.where('clave').equals(`pagos:${p.id}`).delete();
       await e.db.pagos.delete(p.id);
     }
@@ -335,7 +353,7 @@ export async function registrarGasto(
     throw new ErrorNegocio('El monto debe ser mayor que cero.');
   }
   if (!entrada.categoria) throw new ErrorNegocio('Elige la categoría del gasto.');
-  return e.db.transaction('rw', [e.db.gastos, e.db.outbox, e.db.meta], async () => {
+  return e.db.transaction('rw', [e.db.gastos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
     if (!b.caja) throw new ErrorNegocio(MENSAJE_CAJA_CERRADA);
     const gasto: GastoLocal = {
@@ -355,7 +373,11 @@ export async function registrarGasto(
       foto: entrada.foto ?? null,
       creado_ms: b.ahora,
     };
+    if (gasto.foto) gasto.foto_recibo_path = rutaFoto(gasto.org_id, 'gastos', gasto.id);
     await e.db.gastos.add(gasto);
+    if (gasto.foto) {
+      await encolarFoto(e.db, gasto.foto_recibo_path!, `gastos:${gasto.id}`, gasto.foto);
+    }
     await encolar(e.db, 'gastos', elegir(gasto, CAMPOS_GASTO), b.ahora);
     return gasto;
   });
@@ -467,8 +489,9 @@ export async function descartarRechazado(db: KuadraDB, clave: string): Promise<v
   if (!item || item.estado !== 'rechazado') return;
   await db.transaction(
     'rw',
-    [db.outbox, db.pagos, db.gastos, db.novedades, db.clientes],
+    [db.outbox, db.pagos, db.gastos, db.novedades, db.clientes, db.fotos],
     async () => {
+      await db.fotos.where('clave').equals(clave).delete();
       const id = String(item.fila.id);
       await db.outbox.delete(item.seq as number);
       if (item.tabla === 'pagos') await db.pagos.delete(id);

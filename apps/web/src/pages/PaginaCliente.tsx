@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { HojaCobro } from '../componentes/HojaCobro';
+import { HojaPagoOficina } from '../componentes/HojaPagoOficina';
+import { esGestion } from '../app/destinos';
 import { HojaNovedad } from '../componentes/FormNovedad';
 import { useApp } from '../app/contexto';
 import { useRuta } from '../app/useRuta';
@@ -15,7 +17,7 @@ const NOMBRE_NOVEDAD = new Map<string, string>(TIPOS_NOVEDAD);
 
 export function PaginaCliente() {
   const { id = '' } = useParams();
-  const { db } = useApp();
+  const { db, contexto } = useApp();
   const { filas, caja, cargando, org } = useRuta();
   const fila = filas.find((f) => f.cliente.id === id);
   const novedades = useLiveQuery(
@@ -24,6 +26,7 @@ export function PaginaCliente() {
   );
   const [cobrando, setCobrando] = useState(false);
   const [novedad, setNovedad] = useState(false);
+  const [oficina, setOficina] = useState(false);
 
   if (cargando) return <p className="pagina__apoyo">Cargando…</p>;
   if (!fila) {
@@ -122,6 +125,11 @@ export function PaginaCliente() {
             Cobrar
           </Boton>
         ) : null}
+        {esGestion(contexto?.rol) && fila.credito && fila.saldoTotal > 0 ? (
+          <Boton variante="secundario" icono="building" onClick={() => setOficina(true)}>
+            Registrar pago de oficina
+          </Boton>
+        ) : null}
         {!caja && fila.credito ? (
           <p className="pagina__apoyo">
             Tu caja de hoy no está abierta. Pídele a tu supervisor que la abra.
@@ -142,6 +150,7 @@ export function PaginaCliente() {
                 <span>
                   {horaCorta(p.creado_ms, org?.zona_horaria)} ·{' '}
                   {p.metodo === 'efectivo' ? 'Efectivo' : 'Digital'}
+                  {p.origen === 'oficina' ? ' (oficina)' : ''}
                 </span>
                 <span className="cifra">{pesosTxt(p.monto)}</span>
                 <span className="ficha__estado">
@@ -189,6 +198,7 @@ export function PaginaCliente() {
         </Boton>
       </Tarjeta>
 
+      {oficina ? <HojaPagoOficina fila={fila} onCerrar={() => setOficina(false)} /> : null}
       {cobrando ? <HojaCobro fila={fila} onCerrar={() => setCobrando(false)} /> : null}
       {novedad ? (
         <HojaNovedad clienteId={c.id} nombre={nombre} onCerrar={() => setNovedad(false)} />

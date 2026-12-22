@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useConfig } from '../app/contexto';
+import { AvisoRechazos } from '../componentes/AvisoRechazos';
 import { useAhora, useRuta } from '../app/useRuta';
 import { horaCorta, pesosTxt } from '../datos/formato';
 import {
@@ -10,6 +11,7 @@ import {
   deshacerCobro,
   ventanaAnulacionMin,
 } from '../datos/operaciones';
+import { pagoVigente } from '../datos/saldo';
 import type { PagoLocal } from '../datos/tipos';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
 
@@ -23,7 +25,12 @@ interface Grupo {
 export function PaginaCobros() {
   const { db, entorno, api } = useApp();
   const config = useConfig();
-  const { pagos, clientes, caja, org } = useRuta();
+  const { pagos, clientes, caja, org, filas } = useRuta();
+  const deOficina = filas.flatMap((f) =>
+    f.pagosHoy
+      .filter((p) => p.origen === 'oficina')
+      .map((p) => ({ p, cliente: f.cliente.apodo || f.cliente.nombre })),
+  );
   const rechazadosCola = useLiveQuery(
     () => db.outbox.where('estado').equals('rechazado').toArray(),
     [db],
@@ -37,6 +44,7 @@ export function PaginaCobros() {
     const nombres = new Map(clientes.map((c) => [c.id, c.apodo || c.nombre]));
     const mapa = new Map<string, Grupo>();
     for (const p of pagos) {
+      if (p.origen === 'oficina') continue;
       if (caja && p.sesion_caja_id !== caja.id) continue;
       if (p.anulado_en) continue;
       const g = mapa.get(p.grupo_pago_id) ?? {
@@ -46,7 +54,7 @@ export function PaginaCobros() {
         total: 0,
       };
       g.pagos.push(p);
-      if (p.estado !== 'rechazado') g.total += p.monto;
+      if (pagoVigente(p)) g.total += p.monto;
       mapa.set(p.grupo_pago_id, g);
     }
     return [...mapa.values()].sort(
@@ -72,6 +80,8 @@ export function PaginaCobros() {
       <div className="ruta__cabeza">
         <h1 className="pagina__titulo">Cobros</h1>
       </div>
+
+      <AvisoRechazos filas={filas} />
 
       {(rechazadosCola ?? []).length > 0 ? (
         <Tarjeta className="ficha__bloque" aria-labelledby="rechazados">
@@ -105,15 +115,19 @@ export function PaginaCobros() {
           <ul className="ficha__lista">
             {grupos.map((g) => {
               const primero = g.pagos[0]!;
+              const enVerificacion = g.pagos.some((p) => p.estado_verificacion === 'rechazado');
               const puede =
                 !primero.anulado_en &&
+                !enVerificacion &&
                 primero.estado !== 'rechazado' &&
                 dentroDeVentana(primero, ventana, ahora);
-              const estado = g.pagos.some((p) => p.estado === 'rechazado')
-                ? 'Rechazado'
-                : g.pagos.every((p) => p.estado === 'subido')
-                  ? 'Enviado'
-                  : 'Sin enviar';
+              const estado = enVerificacion
+                ? 'Rechazado en verificación'
+                : g.pagos.some((p) => p.estado === 'rechazado')
+                  ? 'Rechazado'
+                  : g.pagos.every((p) => p.estado === 'subido')
+                    ? 'Enviado'
+                    : 'Sin enviar';
               return (
                 <li key={g.id} className="ficha__fila">
                   <span>
@@ -144,6 +158,25 @@ export function PaginaCobros() {
           </ul>
         )}
       </Tarjeta>
+
+      {deOficina.length > 0 ? (
+        <Tarjeta className="ficha__bloque" aria-labelledby="cobros-oficina">
+          <h2 id="cobros-oficina" className="mas__subtitulo">
+            Recibidos en la oficina hoy
+          </h2>
+          <ul className="ficha__lista">
+            {deOficina.map(({ p, cliente }) => (
+              <li key={p.id} className="ficha__fila">
+                <span>
+                  {cliente} · {p.metodo === 'efectivo' ? 'Efectivo' : 'Transferencia'}
+                </span>
+                <span className="cifra">{pesosTxt(p.monto)}</span>
+                <span className="ficha__estado">Cobrado</span>
+              </li>
+            ))}
+          </ul>
+        </Tarjeta>
+      ) : null}
 
       {deshaciendo ? (
         <Hoja titulo="Deshacer cobro" onCerrar={() => setDeshaciendo(null)}>

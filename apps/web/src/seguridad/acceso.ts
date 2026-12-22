@@ -3,7 +3,7 @@ import type { ApiKuadra } from '../datos/api';
 import type { KuadraDB } from '../datos/db';
 import { relojSistema } from '../datos/reloj';
 import type { Reloj } from '../datos/reloj';
-import type { Tokens } from '../datos/tipos';
+import type { RespuestaAcceso, Tokens } from '../datos/tipos';
 import { leerPrf, registrarBiometria } from './biometria';
 import {
   abrirBoveda,
@@ -79,6 +79,15 @@ export class ServicioAcceso {
     aceptacion?: Aceptacion,
   ): Promise<RegistroBoveda> {
     const respuesta = await this.api.acceso(usuario.trim().toLowerCase(), pin);
+    return this.crearSesionLocal(pin, respuesta, aceptacion);
+  }
+
+  /** Cifra en este dispositivo una sesión ya abierta, protegida con un PIN local. */
+  async crearSesionLocal(
+    pin: string,
+    respuesta: RespuestaAcceso,
+    aceptacion?: Aceptacion,
+  ): Promise<RegistroBoveda> {
     const boveda = await crearBoveda(
       pin,
       {

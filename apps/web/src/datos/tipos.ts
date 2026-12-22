@@ -14,6 +14,8 @@ export interface OrgConfig {
   dias_gracia?: number;
   permite_crear_clientes?: boolean;
   demo?: boolean;
+  /** Exige foto del comprobante al cobrar con pago digital. */
+  foto_comprobante_obligatoria?: boolean;
   [clave: string]: unknown;
 }
 
@@ -114,14 +116,18 @@ export interface PagoLocal {
   cliente_id: string;
   ruta_id: string;
   cobrador_id: string;
-  sesion_caja_id: string;
+  /** null en pagos registrados desde la oficina. */
+  sesion_caja_id: string | null;
   metodo: MetodoPago;
   cuenta_destino: CuentaDestino | null;
   monto: number;
   banco: string | null;
   referencia: string | null;
   grupo_pago_id: string;
-  origen: 'campo';
+  origen: 'campo' | 'oficina';
+  /** Ruta del comprobante en Storage, si se tomó foto al cobrar. */
+  comprobante_path?: string | null;
+  motivo_rechazo?: string | null;
   estado_verificacion: EstadoVerificacion;
   client_created_at: string;
   dispositivo_id: string;
@@ -155,8 +161,9 @@ export interface GastoLocal {
   lng: number | null;
   estado: EstadoSyncPago;
   mensaje?: string;
-  /** Foto del recibo (WebP ≤150 KB). Se guarda local; la subida es la fase 2 (etapa siguiente). */
+  /** Foto del recibo (WebP ≤150 KB). La subida es la fase 2 (tabla `fotos`). */
   foto?: Blob | null;
+  foto_recibo_path?: string | null;
   creado_ms: number;
 }
 
@@ -222,6 +229,85 @@ export interface DescargaRuta {
   cuotas: Cuota[];
   plantillas: Plantilla[];
   pagos_sesion: Array<Partial<PagoLocal> & { id: string }>;
+  /** Pagos de hoy registrados desde la oficina. */
+  pagos_oficina?: Array<Partial<PagoLocal> & { id: string }>;
+  /** Pagos rechazados en verificación (últimos 7 días). */
+  rechazos?: Rechazo[];
+}
+
+export interface Rechazo {
+  id: string;
+  cliente_id: string;
+  credito_id: string;
+  monto: number;
+  banco: string | null;
+  referencia: string | null;
+  motivo: string;
+  rechazado_en: string;
+  client_created_at: string | null;
+}
+
+export interface NovedadesRuta {
+  generado_en: string;
+  pagos_oficina: Array<Partial<PagoLocal> & { id: string }>;
+  rechazos: Rechazo[];
+}
+
+/** Foto pendiente de subir a Storage (fase 2). */
+export interface FotoPendiente {
+  /** <org>/pagos|gastos/<id>.webp */
+  path: string;
+  /** Clave en la cola del registro al que pertenece: la foto sube después de él. */
+  clave: string;
+  blob: Blob;
+  estado: 'pendiente' | 'rechazada';
+  intentos: number;
+  proximo_intento: number;
+}
+
+export type CodigoAlerta =
+  | 'referencia_parecida'
+  | 'rechazos_previos'
+  | 'monto_distinto'
+  | 'cuenta_cobrador'
+  | 'lejos'
+  | 'muchos_digitales'
+  | 'caja_cerrada'
+  | 'credito_no_activo'
+  | 'sin_foto';
+
+export interface ElementoBandeja {
+  pago: {
+    id: string;
+    monto: number;
+    banco: string | null;
+    referencia: string | null;
+    cuenta_destino: CuentaDestino;
+    grupo_pago_id: string;
+    client_created_at: string | null;
+    synced_at: string;
+    lat: number | null;
+    lng: number | null;
+    foto_path: string | null;
+  };
+  cliente: { id: string; nombre: string; apodo: string | null };
+  cobrador: { id: string; nombre: string } | null;
+  ruta: { id: string; nombre: string };
+  cuota_esperada: number | null;
+  total_pendientes: number;
+  alertas: Array<{ codigo: CodigoAlerta; texto: string }>;
+}
+
+/** Decisión de verificación en espera (se puede deshacer antes de enviarla). */
+export interface DecisionPendiente {
+  pago_id: string;
+  aprobar: boolean;
+  motivo: string | null;
+  cliente: string;
+  monto: number;
+  orden: number;
+  vence_ms: number;
+  intentos: number;
 }
 
 export interface Tokens {

@@ -2,6 +2,8 @@ import Dexie from 'dexie';
 import type { Table } from 'dexie';
 import type {
   ClienteLocal,
+  DecisionPendiente,
+  FotoPendiente,
   Credito,
   Cuota,
   GastoLocal,
@@ -29,6 +31,8 @@ export class KuadraDB extends Dexie {
   novedades!: Table<NovedadLocal, string>;
   outbox!: Table<ItemOutbox, number>;
   meta!: Table<Meta, string>;
+  fotos!: Table<FotoPendiente, string>;
+  decisiones!: Table<DecisionPendiente, string>;
 
   constructor(nombre: string) {
     super(nombre);
@@ -44,6 +48,10 @@ export class KuadraDB extends Dexie {
       // ++seq conserva el orden de creación; &clave impide encolar dos veces lo mismo.
       outbox: '++seq, &clave, estado, tabla',
       meta: 'clave',
+    });
+    this.version(2).stores({
+      fotos: 'path, estado, clave',
+      decisiones: 'pago_id, orden',
     });
   }
 

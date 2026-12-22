@@ -13,11 +13,14 @@ import { PaginaGastos } from '../pages/PaginaGastos';
 import { PantallaAcceso } from '../pages/PantallaAcceso';
 import { PantallaDesbloqueo } from '../pages/PantallaDesbloqueo';
 import { PantallaSelector } from '../pages/PantallaSelector';
+import { PantallaCrearPin } from '../pages/PantallaCrearPin';
+import { PaginaVerificacion } from '../pages/PaginaVerificacion';
 
 export function App() {
   const { fase } = useApp();
   if (fase === 'iniciando') return <p className="cargando-app">Cargando Kuadra…</p>;
   if (fase === 'acceso') return <PantallaAcceso />;
+  if (fase === 'crear-pin') return <PantallaCrearPin />;
   if (fase === 'bloqueada') return <PantallaDesbloqueo />;
   if (fase === 'elegir') return <PantallaSelector />;
   return (
@@ -41,17 +44,7 @@ export function App() {
         <Route path="clientes/nuevo" element={<PaginaClienteNuevo />} />
         <Route path="clientes/:id" element={<PaginaCliente />} />
         <Route path="gastos" element={<PaginaGastos />} />
-        <Route
-          path="verificacion"
-          element={
-            <PaginaPendiente
-              titulo="Verificación"
-              icono="check"
-              etapa={4}
-              frase="Aquí revisarás los comprobantes de pago y confirmarás los cobros por transferencia."
-            />
-          }
-        />
+        <Route path="verificacion" element={<PaginaVerificacion />} />
         <Route
           path="reportes"
           element={

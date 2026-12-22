@@ -1,4 +1,4 @@
-# Contrato entre la app y el servidor (etapa 3)
+# Contrato entre la app y el servidor (etapas 3 y 4)
 
 Proyecto Supabase: `https://dfzoqenxvpqkzkuakmli.supabase.co`, clave publicable `sb_publishable_G5iw4LT4fX6uzHxmOskAjw_nvNqffbe` (pública por diseño; la seguridad la da RLS). Schema de datos: `kuadra` (cliente: `supabase.schema('kuadra')`, o cabeceras `Accept-Profile`/`Content-Profile: kuadra`).
 
@@ -12,6 +12,7 @@ Entrada `{ "usuario": "jperez", "pin": "123456" }`.
 - 200 `{ "access_token", "refresh_token", "expires_at", "perfil": { "id", "usuario", "nombre" } }`
 - 401 `{ "error": "credenciales" }` (mismo mensaje si el usuario no existe).
 - 423 `{ "error": "bloqueado", "hasta": "<ISO>" }` tras 5 fallos seguidos (bloqueo 15 min; se duplica en cada bloqueo consecutivo, máx. 24 h). Éxito reinicia el contador.
+- 403 `{ "error": "cuenta_desactivada", "mensaje": "Tu cuenta está desactivada. Habla con el administrador." }` si Auth responde `user_banned`, o si el PIN es correcto pero no hay ninguna membresía activa en una organización activa (no se entregan tokens).
 - 429 si se excede el límite por IP.
 La sesión resultante se refresca con el cliente normal de Supabase (`refresh_token`).
 
@@ -22,6 +23,9 @@ La sesión resultante se refresca con el cliente normal de Supabase (`refresh_to
 
 ### RPC `kuadra.crear_organizacion(p_nombre text, p_usuario text, p_nombre_persona text)` → uuid
 Para el dueño autenticado (alta normal por correo en Supabase Auth): crea organización, su perfil (si no existe) y membresía admin.
+
+### Entrada con correo (dueños y administradores)
+`supabase.auth.signInWithPassword` con la clave publicable. Luego la app lee su fila en `kuadra.perfiles` y `mis_contextos()`: usuario suspendido o sin membresías activas → mensaje `cuenta_desactivada`; sin perfil → cuenta sin empresa. Después pide un PIN local de 6 dígitos que solo desbloquea ese dispositivo (no se envía al servidor). No hay registro de cuentas nuevas (etapa 8).
 
 ## Lectura
 
@@ -47,3 +51,33 @@ Inserción directa vía PostgREST en `kuadra.pagos`, `kuadra.gastos`, `kuadra.no
 - Errores 4xx distintos de red → rechazado con mensaje; errores de red/5xx → reintento con espera exponencial.
 - Anular: RPC `kuadra.anular_pago(p_pago_id, p_motivo)`.
 - Créditos: RPC `kuadra.crear_credito(p jsonb)` (si la org lo permite al cobrador).
+
+## Etapa 4: verificación, oficina y comprobantes (migración `20261222000700`)
+
+### RPC `kuadra.bandeja_verificacion(p_org_id uuid, p_limite int = 50, p_despues timestamptz = null)` → jsonb (lista)
+Admin o supervisor (solo rutas visibles); otros roles reciben 42501. Pagos digitales `por_verificar` y no anulados, del más antiguo al más nuevo:
+```
+[{ "pago": { id, monto, banco, referencia, cuenta_destino, grupo_pago_id, client_created_at, synced_at, lat, lng, foto_path },
+   "cliente": { id, nombre, apodo }, "cobrador": { id, nombre } | null, "ruta": { id, nombre },
+   "cuota_esperada": 10000 | null, "total_pendientes": 37, "alertas": [{ "codigo", "texto" }] }]
+```
+- Paginación: `p_despues` = `synced_at` del último recibido. Los empates con el último van en la misma página. `total_pendientes` viene repetido en cada elemento.
+- `p_limite` entre 1 y 500. `foto_path` solo aparece si el archivo existe en Storage.
+- Alertas: `referencia_parecida` (mismos dígitos sin ceros a la izquierda ni separadores, o a un cambio/alta/baja si tiene ≥6 dígitos), `rechazos_previos`, `monto_distinto` (total del cobro frente a lo que se debía en la cuota más antigua que tocó), `cuenta_cobrador`, `lejos` (>500 m), `muchos_digitales` (≥5 del mismo cobrador en ±5 min), `caja_cerrada`, `credito_no_activo`, `sin_foto`.
+
+### RPC `kuadra.verificar_pago(p_pago_id, p_aprobar, p_motivo)` (ya existía)
+La app espera 5 s antes de llamarla (con "Deshacer"), porque la transición no se puede revertir. Con la caja cerrada solo admite pagos a la cuenta del negocio.
+
+### RPC `kuadra.registrar_pago_oficina(p jsonb)` → uuid
+Admin o supervisor de la ruta. `p = { id, org_id, credito_id, metodo: 'efectivo'|'digital', monto, banco?, referencia? }`. Digital: nace `verificado`, a la cuenta del negocio, `verificado_por` = quien registra. `origen = 'oficina'`, sin cobrador y con `sesion_caja_id = null` (no entra en el arqueo del cobrador). Idempotente por `id`; el monto no puede superar el saldo; referencia repetida → 23505.
+
+### Novedades para el teléfono
+- `descargar_ruta` agrega `pagos_oficina` (filas de hoy de la ruta) y `rechazos` (`{ id, cliente_id, credito_id, monto, banco, referencia, motivo, rechazado_en, client_created_at }`, últimos 7 días; el cobrador solo los suyos).
+- RPC `kuadra.novedades_ruta(p_ruta_id uuid, p_desde timestamptz = null)` → `{ generado_en, pagos_oficina, rechazos }`: sondeo liviano cada 60 s; si hay algo nuevo, la app vuelve a descargar la ruta.
+
+### Storage: bucket privado `kuadra-comprobantes`
+300 KB máximo, `image/webp` o `image/jpeg`. Rutas `<org_id>/pagos/<pago_id>.webp` y `<org_id>/gastos/<gasto_id>.webp` (iOS no codifica WebP: se sube JPEG con la misma ruta y su `Content-Type`).
+- Insertar y leer: el cobrador dueño del pago/gasto, o admin/supervisor que vea su ruta. Sin `update` ni `delete`.
+- La fila sube primero y la foto después (fase 2, con reintento). El pago lleva `comprobante_path` y el gasto `foto_recibo_path` desde la inserción.
+- Lectura con `createSignedUrl` (10 min).
+- `organizaciones.config.foto_comprobante_obligatoria = true` obliga la foto en cobros digitales (validación de la app).

@@ -319,6 +319,119 @@ try {
   await pagina.keyboard.press('Escape');
   ok('escritorio 1366x800: 9 destinos, páginas y hoja de cobro sin desbordamiento');
 
+  // ------------------------------------------- etapa 4: bandeja de verificación
+  {
+    const oficina = await navegador.newContext({ viewport: { width: 1366, height: 800 } });
+    const p = await abrirDemo(oficina);
+    await entrarConDemo(p);
+    await p
+      .getByRole('navigation', { name: 'Principal' })
+      .getByRole('link', { name: 'Verificación' })
+      .click();
+    const bandeja = p.getByTestId('bandeja');
+    await bandeja.getByRole('img', { name: /Comprobante del pago de/ }).waitFor();
+    const contador = p.locator('.bandeja__contador');
+    const quedan = async () => Number(/\d+/.exec(await contador.innerText())[0]);
+    const inicial = await quedan();
+    assert.ok(inicial >= 36, `pendientes: ${inicial}`);
+    await sinDesbordamiento(p, 'bandeja 1366');
+    const foto = await p.locator('.bandeja__foto').boundingBox();
+    const datos = await p.locator('.bandeja__datos').boundingBox();
+    assert.ok(Math.abs(foto.width - datos.width) <= 2 && datos.x > foto.x, 'vista dividida 50/50');
+
+    // 30 comprobantes solo con teclado.
+    const inicio = Date.now();
+    for (let i = 1; i <= 30; i += 1) {
+      await p.keyboard.press('a');
+      await p.getByText(`Quedan ${inicial - i}`, { exact: true }).waitFor();
+    }
+    const segundos = (Date.now() - inicio) / 1000;
+    assert.ok(segundos < 60, `30 comprobantes en ${segundos} s`);
+    ok(`30 comprobantes aprobados solo con teclado en ${segundos.toFixed(1)} s (< 60 s)`);
+
+    const verificadas = () =>
+      p.evaluate(() =>
+        window.__kuadraDemo.rpcLlamadas.filter((l) => l.nombre === 'verificar_pago'),
+      );
+    await p
+      .getByRole('heading', { name: /Por enviar/ })
+      .waitFor({ state: 'detached', timeout: 20000 });
+    assert.equal((await verificadas()).length, 30);
+    ok('las 30 decisiones se envían después del plazo de 5 s, una vez cada una');
+
+    // Rechazo con motivo: el saldo del cliente vuelve a subir exactamente el monto.
+    const ir = (ruta) =>
+      p.evaluate((r) => {
+        window.history.pushState({}, '', r);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }, ruta);
+    const saldo = async () => {
+      const txt = await p.getByText(/^Saldo \$/).innerText();
+      return Number(/Saldo \$\s*([\d.]+)/.exec(txt)[1].replaceAll('.', ''));
+    };
+    const ficha = await bandeja
+      .getByRole('heading', { level: 2 })
+      .getByRole('link')
+      .getAttribute('href');
+    const monto = Number((await bandeja.locator('.cobro__monto').innerText()).replace(/\D/g, ''));
+    await ir(ficha);
+    const antes = await saldo();
+    await ir('/verificacion');
+    await bandeja.waitFor();
+    const rechazado = await bandeja.getAttribute('data-pago');
+    await p.keyboard.press('r');
+    await p.getByRole('dialog').waitFor();
+    await p.keyboard.press('1');
+    await p.getByRole('heading', { name: /Por enviar/ }).waitFor();
+    await p
+      .getByRole('heading', { name: /Por enviar/ })
+      .waitFor({ state: 'detached', timeout: 20000 });
+    const ultima = (await verificadas()).at(-1);
+    assert.deepEqual(ultima.args, {
+      p_pago_id: rechazado,
+      p_aprobar: false,
+      p_motivo: 'No ingresó al banco',
+    });
+    await ir(ficha);
+    await p.getByText(`Saldo $ ${(antes + monto).toLocaleString('es-CO')}`).waitFor();
+    ok(`rechazo con motivo: el saldo pasa de ${antes} a ${antes + monto}`);
+    await ir('/cobros');
+    await p.getByText(/Motivo: No ingresó al banco/).waitFor();
+    ok('el rechazo se avisa en Cobros con el motivo y el saldo');
+
+    // Deshacer antes de que se envíe.
+    await ir('/verificacion');
+    await bandeja.waitFor();
+    const n = await quedan();
+    const actual = await bandeja.getAttribute('data-pago');
+    await p.keyboard.press('a');
+    await p.getByText(`Quedan ${n - 1}`, { exact: true }).waitFor();
+    await p.keyboard.press('z');
+    await p.getByText(`Quedan ${n}`, { exact: true }).waitFor();
+    assert.equal(await bandeja.getAttribute('data-pago'), actual);
+    await p.waitForTimeout(5800);
+    assert.ok((await verificadas()).every((l) => l.args.p_pago_id !== actual));
+    ok('Z deshace la última decisión y no llega al servidor');
+    await oficina.close();
+
+    const movil = await navegador.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    const m = await abrirDemo(movil);
+    await entrarConDemo(m);
+    await irA(m, 'Más');
+    await m.getByRole('link', { name: /Verificación/ }).click();
+    await m.getByTestId('bandeja').waitFor();
+    await sinDesbordamiento(m, 'bandeja 390');
+    for (const nombre of [/^Aprobar/, /^Rechazar/, 'Acercar', 'Girar']) {
+      const c = await m.getByRole('button', { name: nombre }).boundingBox();
+      assert.ok(c && c.height >= 48, `${nombre}: ${c?.height}px`);
+    }
+    ok('bandeja móvil 390x844: apilada, sin desbordamiento, botones >= 48 px');
+    await movil.close();
+  }
+
   // Manifiesto instalable
   const manifiesto = await (await fetch(`${URL_BASE}/manifest.webmanifest`)).json();
   assert.equal(manifiesto.name, 'Kuadra de PascalIA');

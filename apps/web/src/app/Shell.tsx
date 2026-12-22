@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 import { Icono, IndicadorConexion, IndicadorPendientes } from '../ui';
 import { useApp, usePendientes } from './contexto';
-import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES } from './destinos';
+import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES, destinosPara } from './destinos';
 import type { Destino } from './destinos';
 import { useEscritorio } from './useEscritorio';
 
@@ -32,7 +32,7 @@ function Marca() {
 export function Shell() {
   const escritorio = useEscritorio();
   const { pendientes, rechazados } = usePendientes();
-  const { demo } = useApp();
+  const { demo, contexto } = useApp();
   return (
     <div className={`shell ${escritorio ? 'shell--escritorio' : 'shell--movil'}`}>
       <a href="#contenido" className="saltar">
@@ -42,7 +42,7 @@ export function Shell() {
         <aside className="lateral">
           <Marca />
           <nav aria-label="Principal" className="nav nav--lateral">
-            <Enlaces destinos={DESTINOS_ESCRITORIO} />
+            <Enlaces destinos={destinosPara(DESTINOS_ESCRITORIO, contexto?.rol)} />
           </nav>
           <div className="lateral__pie">
             <IndicadorPendientes pendientes={pendientes} rechazados={rechazados} />

@@ -2,6 +2,8 @@ export interface Destino {
   ruta: string;
   etiqueta: string;
   icono: string;
+  /** Solo para administrador y supervisor. */
+  soloGestion?: boolean;
 }
 
 /** Los 4 destinos de la barra inferior en móvil. */
@@ -16,7 +18,7 @@ export const DESTINOS_PRINCIPALES: Destino[] = [
 export const DESTINOS_SECUNDARIOS: Destino[] = [
   { ruta: '/clientes', etiqueta: 'Clientes', icono: 'people' },
   { ruta: '/gastos', etiqueta: 'Gastos', icono: 'doc' },
-  { ruta: '/verificacion', etiqueta: 'Verificación', icono: 'check' },
+  { ruta: '/verificacion', etiqueta: 'Verificación', icono: 'check', soloGestion: true },
   { ruta: '/reportes', etiqueta: 'Reportes', icono: 'chart' },
   { ruta: '/configuracion', etiqueta: 'Configuración', icono: 'lock' },
 ];
@@ -27,3 +29,11 @@ export const DESTINOS_ESCRITORIO: Destino[] = [
   ...DESTINOS_SECUNDARIOS,
   DESTINOS_PRINCIPALES.find((d) => d.ruta === '/mas')!,
 ];
+
+export function esGestion(rol: string | undefined): boolean {
+  return rol === 'admin' || rol === 'supervisor';
+}
+
+export function destinosPara(destinos: Destino[], rol: string | undefined): Destino[] {
+  return destinos.filter((d) => !d.soloGestion || esGestion(rol));
+}

@@ -2,7 +2,7 @@
 
 Migraciones SQL, políticas RLS y funciones de base de datos de Kuadra de PascalIA.
 
-Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; ver `docs/PLAN.md`). Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
+Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; la `20261222000700` es la etapa 4, pendiente de aplicar junto con la nueva versión de `kuadra-acceso`; ver `docs/PLAN.md`). Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
 
 ## Convenciones
 
@@ -25,6 +25,8 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 | `20261220000530_kuadra_creditos_funciones.sql` | `crear_credito` y `renovar_credito`.                                                                                                                                                                                                           |
 | `20261220000540_kuadra_saldos_credito.sql`     | Vista `saldos_credito` (saldo, mora y aging).                                                                                                                                                                                                  |
 | `20261220000600_kuadra_acceso_y_ruta.sql`      | Etapa 3A: `crear_organizacion`, `mis_contextos`, `descargar_ruta`, tabla `intentos_acceso`, `acceso_preparar` y `acceso_registrar`; columnas `organizaciones.creada_por`, `perfiles.bloqueos_consecutivos` y `perfiles.sesiones_revocadas_en`. |
+
+`20261222000700_kuadra_verificacion.sql` (etapa 4): bandeja de verificación, `registrar_pago_oficina`, `novedades_ruta`, `descargar_ruta` ampliada, bucket `kuadra-comprobantes` y sus dos políticas en `storage.objects`. Contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa4.sql` (base `kuadra_test4`).
 
 ## Modelo
 
