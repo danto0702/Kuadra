@@ -57,6 +57,7 @@ export interface RutaDemo {
   id: string;
   nombre: string;
   cobrador: { id: string; nombre: string } | null;
+  activa?: boolean;
 }
 
 export interface ContextoDemo {
@@ -215,6 +216,19 @@ export class CajaDemo {
     }
   }
 
+  /** Efectivo que sale de la caja al crear o renovar un crédito. */
+  desembolsar(sesionId: string, monto: number): void {
+    this.movimientos.push({
+      id: this.nuevoId(),
+      sesion_caja_id: sesionId,
+      tipo: 'desembolso_credito',
+      monto,
+      nota: 'Desembolso de crédito',
+      estado_confirmacion: 'confirmado',
+      creada_en: this.iso(),
+    });
+  }
+
   gastoRecibido(f: Fila): void {
     this.validarRegistro(f.sesion_caja_id, f.client_created_at);
     const tope = this.tope();
@@ -324,7 +338,13 @@ export class CajaDemo {
 
   private panel(): PanelCajas {
     this.gestion();
-    const rutas: FilaPanel[] = this.rutas.map((r) => {
+    // Como en el servidor: rutas activas, o las que ya tienen caja hoy.
+    const visibles = this.rutas.filter(
+      (r) =>
+        r.activa !== false ||
+        this.sesiones.some((s) => s.ruta_id === r.id && s.fecha === this.ctx.hoy()),
+    );
+    const rutas: FilaPanel[] = visibles.map((r) => {
       const s = this.sesiones.find((x) => x.ruta_id === r.id && x.fecha === this.ctx.hoy());
       const esperado = !s ? null : s.estado === 'cerrada' ? s.esperado : this.ecuacion(s).esperado;
       const pend = s ? this.pendientes(s) : { gastos: 0, entregas: 0 };

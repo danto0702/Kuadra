@@ -18,6 +18,11 @@ import { PantallaCrearPin } from '../pages/PantallaCrearPin';
 import { PaginaVerificacion } from '../pages/PaginaVerificacion';
 import { PaginaMapa } from '../pages/PaginaMapa';
 import { PaginaReportes } from '../pages/PaginaReportes';
+import { PaginaConfiguracion } from '../pages/PaginaConfiguracion';
+import { SeccionRutas } from '../componentes/config/SeccionRutas';
+import { SeccionPersonas } from '../componentes/config/SeccionPersonas';
+import { SeccionPlantillas } from '../componentes/config/SeccionPlantillas';
+import { SeccionEmpresa } from '../componentes/config/SeccionEmpresa';
 
 export function App() {
   const { fase } = useApp();
@@ -40,17 +45,13 @@ export function App() {
         <Route path="mapa" element={<PaginaMapa />} />
         <Route path="verificacion" element={<PaginaVerificacion />} />
         <Route path="reportes" element={<PaginaReportes />} />
-        <Route
-          path="configuracion"
-          element={
-            <PaginaPendiente
-              titulo="Configuración"
-              icono="lock"
-              etapa={2}
-              frase="Aquí definirás tus tasas, frecuencias y reglas de mora, a tu manera."
-            />
-          }
-        />
+        {/* Las secciones se listan en componentes/config/secciones.ts */}
+        <Route path="configuracion" element={<PaginaConfiguracion />}>
+          <Route path="rutas" element={<SeccionRutas />} />
+          <Route path="personas" element={<SeccionPersonas />} />
+          <Route path="plantillas" element={<SeccionPlantillas />} />
+          <Route path="empresa" element={<SeccionEmpresa />} />
+        </Route>
         {import.meta.env.DEV ? <Route path="disenio" element={<PaginaDisenio />} /> : null}
         <Route
           path="*"

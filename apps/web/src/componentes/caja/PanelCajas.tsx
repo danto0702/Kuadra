@@ -12,7 +12,7 @@ const ESTADOS = { abierta: 'Abierta', precerrada: 'En precierre', cerrada: 'Cerr
 
 /** Panel del día para administrador y supervisor: todas sus rutas. Necesita conexión. */
 export function PanelCajas({ onMiCaja }: { onMiCaja?: () => void }) {
-  const { api, contexto } = useApp();
+  const { api, contexto, sync } = useApp();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sesion, setSesion] = useState<string | null>(null);
@@ -70,7 +70,22 @@ export function PanelCajas({ onMiCaja }: { onMiCaja?: () => void }) {
         <>
           <p className="pagina__apoyo">Jornada del {fechaCorta(panel.fecha)}</p>
           {sinAbrir.length > 0 ? (
-            <AbrirCajas rutas={sinAbrir} onAbiertas={() => setVersion((v) => v + 1)} />
+            <AbrirCajas
+              rutas={sinAbrir}
+              onAbiertas={() => {
+                setVersion((v) => v + 1);
+                // Este teléfono necesita la caja nueva para poder cobrar.
+                void sync.descargarFresca();
+              }}
+            />
+          ) : null}
+          {panel.rutas.length === 0 ? (
+            <p className="pagina__apoyo">Aún no hay rutas. Créalas en Configuración.</p>
+          ) : null}
+          {panel.rutas.some((r) => !r.cobrador) ? (
+            <p className="pagina__apoyo">
+              Las rutas sin cobrador no abren caja. Asígnalo en Configuración.
+            </p>
           ) : null}
           <ul className="panel-cajas" aria-label="Cajas por ruta">
             {panel.rutas.map((r) => (

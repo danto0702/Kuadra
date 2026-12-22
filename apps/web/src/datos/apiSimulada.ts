@@ -2,6 +2,10 @@ import { asignarAbono, diasMora, rangoAging, sumarDias } from '@kuadra/dominio';
 import { estadoCuentaDemo, exportarDemo, historialDemo, indicadoresDemo } from './reportesDemo';
 import type { ContextoReportes, DatosDemo, PagoRep } from './reportesDemo';
 import { CajaDemo } from './cajaDemo';
+import type { Persona } from './admin';
+import { AdminDemo } from './adminDemo';
+import { crearCreditoDemo } from './creditosDemo';
+import type { CreditoDemo } from './creditosDemo';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import { hoyISO, relojSistema } from './reloj';
@@ -9,7 +13,6 @@ import type { Reloj } from './reloj';
 import type {
   Cliente,
   ContextoOrg,
-  Credito,
   Cuota,
   DescargaRuta,
   Organizacion,
@@ -50,6 +53,8 @@ export interface OpcionesSimulada {
   bandejaCajaCerrada?: boolean;
   /** Comprobantes ficticios pendientes de verificar (para la bandeja). */
   bandeja?: number;
+  /** Empresa recién creada: sin rutas, clientes, plantillas ni caja. */
+  vacia?: boolean;
 }
 
 type Fila = Record<string, unknown>;
@@ -109,12 +114,12 @@ export class ApiSimulada implements ApiKuadra {
     plan_ruta: [],
     ubicacion_cliente: [],
   };
-  private plan: PlanVisitas | null = null;
+  /** Plan de visitas guardado por ruta. */
+  private readonly planes = new Map<string, { plan: PlanVisitas; en: string }>();
   /** Historia ficticia que solo usan los reportes. */
   private historia!: DatosDemo;
   /** Registro de auditoría de las exportaciones. */
   readonly auditoriaExportar: Fila[] = [];
-  private planEn: string | null = null;
   /** Cuántas veces llegó cada `tabla:id` (aunque el servidor lo ignorara por duplicado). */
   readonly intentos = new Map<string, number>();
   readonly rpcLlamadas: Array<{ nombre: string; args: Record<string, unknown> }> = [];
@@ -123,7 +128,7 @@ export class ApiSimulada implements ApiKuadra {
 
   private readonly reloj: Reloj;
   private readonly clientes: Cliente[] = [];
-  private readonly creditos: Credito[] = [];
+  private readonly creditos: CreditoDemo[] = [];
   private readonly cuotas: Cuota[] = [];
   private readonly pagos: PagoServidor[] = [];
   private readonly asignaciones = new Map<string, Array<{ cuotaId: string; monto: number }>>();
@@ -138,11 +143,14 @@ export class ApiSimulada implements ApiKuadra {
   private readonly rol: Rol;
   /** Cajas, gastos, movimientos y cuenta del cobrador de la demostración. */
   readonly caja: CajaDemo;
+  /** Rutas, personas, plantillas y reglas de la empresa. */
+  readonly admin: AdminDemo;
   /** Archivos del bucket: path -> contenido (o URL ya lista, en los ficticios). */
   readonly archivos = new Map<string, Blob | string>();
 
   constructor(opciones: OpcionesSimulada = {}) {
     this.latenciaMs = opciones.latenciaMs ?? 0;
+    const vacia = opciones.vacia ?? false;
     this.cajaAbierta = opciones.cajaAbierta ?? true;
     this.reloj = opciones.reloj ?? relojSistema;
     this.cantidadRutas = opciones.rutas ?? 1;
@@ -183,20 +191,18 @@ export class ApiSimulada implements ApiKuadra {
         return { n: l.length, monto: l.reduce((s, p) => s + p.monto, 0) };
       },
     });
-    this.sembrar(opciones.clientes ?? 12);
-    const principal = {
-      id: idRuta(1),
-      nombre: 'Ruta Centro (ficticia)',
-      cobrador: { id: ID_PERFIL, nombre: 'Cobrador de demostración' },
-    };
-    this.caja.rutas.push(principal);
-    if (this.cajaAbierta) this.caja.nuevaSesion(ID_SESION_CAJA, principal, 50_000);
-    if (opciones.panelCajas !== false) {
-      this.caja.sembrarPanel(idRuta);
-      for (const g of this.caja.gastos) {
-        if (g.foto_recibo_path) this.archivos.set(g.foto_recibo_path, '/demo-qr.svg');
-      }
-    }
+    this.admin = new AdminDemo({
+      pasar: () => this.pasar(),
+      rol: () => this.rol,
+      perfilId: ID_PERFIL,
+      org: this.org,
+      caja: this.caja,
+      clientes: this.clientes,
+      creditos: this.creditos,
+    });
+    this.sembrar(vacia ? 0 : (opciones.clientes ?? 12));
+    sembrarEmpresa(this.admin, this.rol, vacia);
+    if (!vacia) this.sembrarRutas(opciones);
     if (opciones.bandeja) {
       for (const p of sembrarBandeja(
         opciones.bandeja,
@@ -215,7 +221,8 @@ export class ApiSimulada implements ApiKuadra {
       const digitales = this.pagos
         .filter((p) => p.sesion_caja_id === ID_SESION_CERRADA)
         .reduce((s, p) => s + p.monto, 0);
-      if (opciones.bandejaCajaCerrada)
+      const principal = this.caja.rutas[0];
+      if (opciones.bandejaCajaCerrada && principal)
         this.caja.nuevaSesion(ID_SESION_CERRADA, principal, 50_000, {
           fecha: hoyISO(this.reloj.ahora() - 86_400_000, this.org.zona_horaria),
           estado: 'cerrada',
@@ -227,6 +234,37 @@ export class ApiSimulada implements ApiKuadra {
         });
     }
     this.historia = this.armarHistoria();
+  }
+
+  private sembrarRutas(opciones: OpcionesSimulada): void {
+    for (let i = 1; i <= this.cantidadRutas; i += 1) {
+      this.admin.agregarRuta({
+        id: idRuta(i),
+        nombre: i === 1 ? 'Ruta Centro (ficticia)' : `Ruta ${i} (ficticia)`,
+        cobrador_id: ID_PERFIL,
+        activa: true,
+      });
+    }
+    const principal = this.caja.rutas[0]!;
+    if (this.cajaAbierta) this.caja.nuevaSesion(ID_SESION_CAJA, principal, 50_000);
+    if (opciones.panelCajas === false) return;
+    this.caja.sembrarPanel(idRuta);
+    for (const r of this.caja.rutas.slice(this.cantidadRutas)) {
+      this.admin.rutas.push({
+        id: r.id,
+        nombre: r.nombre,
+        cobrador_id: r.cobrador?.id ?? null,
+        activa: true,
+        soloPanel: true,
+      });
+      if (r.cobrador) {
+        const usuario = `cobrador.${r.id.slice(-1)}`;
+        this.admin.personas.push(personaDemo(r.cobrador.id, usuario, r.cobrador.nombre));
+      }
+    }
+    for (const g of this.caja.gastos) {
+      if (g.foto_recibo_path) this.archivos.set(g.foto_recibo_path, '/demo-qr.svg');
+    }
   }
 
   // ----------------------------------------------------------------- reportes
@@ -316,7 +354,8 @@ export class ApiSimulada implements ApiKuadra {
             id: c.id,
             cliente_id: c.cliente_id,
             ruta_id: c.ruta_id ?? idRuta(1),
-            fecha_inicio: primera ? sumarDias(primera.vencimiento, -1) : this.hoy(),
+            fecha_inicio:
+              c.fecha_inicio ?? (primera ? sumarDias(primera.vencimiento, -1) : this.hoy()),
             capital: c.capital ?? 0,
             total: c.total ?? 0,
           };
@@ -467,6 +506,7 @@ export class ApiSimulada implements ApiKuadra {
       pagos_oficina: this.vigentes().filter(
         (p) =>
           p.origen === 'oficina' &&
+          p.metodo !== 'compensacion' &&
           hoyISO(Date.parse(String(p.synced_at)), this.org.zona_horaria) === hoy &&
           despues(p.synced_at),
       ) as DescargaRuta['pagos_sesion'],
@@ -570,7 +610,7 @@ export class ApiSimulada implements ApiKuadra {
       id,
       credito_id: credito.id,
       cliente_id: credito.cliente_id,
-      ruta_id: idRuta(1),
+      ruta_id: credito.ruta_id,
       monto,
       origen: 'oficina',
       sesion_caja_id: null,
@@ -582,6 +622,46 @@ export class ApiSimulada implements ApiKuadra {
       synced_at: ahora,
     });
     return id;
+  }
+
+  // ----------------------------------------------------------------- créditos
+  private creditoNuevo(p: Fila, renovacion: boolean): string {
+    return crearCreditoDemo(
+      {
+        rol: this.rol,
+        perfilId: ID_PERFIL,
+        org: this.org,
+        clientes: this.clientes,
+        creditos: this.creditos,
+        cuotas: this.cuotas,
+        personas: this.admin.personas,
+        plantillas: this.admin.plantillas,
+        rutas: this.admin.rutas,
+        caja: this.caja,
+        compensar: (anterior, monto) => {
+          const ahora = new Date(this.reloj.ahora()).toISOString();
+          const id = `${String(p.id)}-comp`;
+          this.aplicarPagoServidor({
+            id,
+            org_id: ID_ORG,
+            credito_id: anterior.id,
+            cliente_id: anterior.cliente_id,
+            ruta_id: anterior.ruta_id,
+            metodo: 'compensacion',
+            cuenta_destino: null,
+            monto,
+            origen: 'oficina',
+            sesion_caja_id: null,
+            estado_verificacion: 'no_aplica',
+            grupo_pago_id: id,
+            client_created_at: ahora,
+            synced_at: ahora,
+          });
+        },
+      },
+      p,
+      renovacion,
+    );
   }
 
   // ------------------------------------------------------------- mapa y ruta
@@ -597,11 +677,12 @@ export class ApiSimulada implements ApiKuadra {
     const en = new Date(
       Math.min(Date.parse(String(p.cliente_en)), this.reloj.ahora()),
     ).toISOString();
-    if (this.planEn && this.planEn > en) {
-      return { guardado: false, plan: this.plan, plan_actualizado_en: this.planEn };
+    const rutaId = String(p.ruta_id);
+    const actual = this.planes.get(rutaId);
+    if (actual && actual.en > en) {
+      return { guardado: false, plan: actual.plan, plan_actualizado_en: actual.en };
     }
-    this.plan = plan;
-    this.planEn = en;
+    this.planes.set(rutaId, { plan, en });
     this.recibidos.plan_ruta.push(structuredClone(p));
     return { guardado: true, plan: structuredClone(plan), plan_actualizado_en: en };
   }
@@ -752,49 +833,62 @@ export class ApiSimulada implements ApiKuadra {
         org_nombre: this.org.nombre,
         rol: this.rol,
         config: structuredClone(this.org.config),
-        rutas: Array.from({ length: this.cantidadRutas }, (_, i) => ({
-          id: idRuta(i + 1),
-          nombre: i === 0 ? 'Ruta Centro (ficticia)' : `Ruta ${i + 1} (ficticia)`,
-          cobrador_id: ID_PERFIL,
-        })),
+        rutas: this.admin.rutas
+          .filter(
+            (r) =>
+              r.activa && !r.soloPanel && (this.rol !== 'cobrador' || r.cobrador_id === ID_PERFIL),
+          )
+          .map((r) => ({ id: r.id, nombre: r.nombre, cobrador_id: r.cobrador_id })),
       },
     ];
   }
 
   async descargar_ruta(rutaId: string): Promise<DescargaRuta> {
     await this.pasar();
-    const creditos = this.creditos.map((c) => {
-      const cuotas = this.cuotasDe(c.id);
-      const saldo = cuotas.reduce((s, q) => s + (q.valor - q.pagado), 0);
-      const dias = diasMora(cuotas, this.hoy(), 0);
-      return { ...c, saldo, dias_mora: dias, rango_aging: rangoAging(dias) };
-    });
+    const ruta = this.admin.rutas.find((r) => r.id === rutaId);
+    if (!ruta) throw new ErrorApi(403, 'Ruta no disponible', '42501');
+    const creditos = this.creditos
+      .filter((c) => c.ruta_id === rutaId && (c.estado ?? 'activo') === 'activo')
+      .map(({ solicitud, ...c }) => {
+        void solicitud; // uso interno: no viaja al teléfono
+        const cuotas = this.cuotasDe(c.id);
+        const saldo = cuotas.reduce((s, q) => s + (q.valor - q.pagado), 0);
+        const dias = diasMora(cuotas, this.hoy(), 0);
+        return { ...c, saldo, dias_mora: dias, rango_aging: rangoAging(dias) };
+      });
     const idsConSaldo = new Set(creditos.filter((c) => (c.saldo ?? 0) > 0).map((c) => c.id));
+    const sesionId =
+      rutaId === idRuta(1)
+        ? ID_SESION_CAJA
+        : (this.caja.sesiones.find((s) => s.ruta_id === rutaId && s.fecha === this.hoy())?.id ??
+          '');
+    const plan = this.planes.get(rutaId);
+    const novedades = this.novedades(null);
     return structuredClone({
       generado_en: new Date(this.reloj.ahora()).toISOString(),
       perfil: { id: ID_PERFIL, sesiones_revocadas_en: this.revocadaEn },
       ruta: {
         id: rutaId,
-        nombre: 'Ruta Centro (ficticia)',
-        cobrador_id: ID_PERFIL,
-        plan_visitas: this.plan,
-        plan_actualizado_en: this.planEn,
+        nombre: ruta.nombre,
+        cobrador_id: ruta.cobrador_id,
+        plan_visitas: plan?.plan ?? null,
+        plan_actualizado_en: plan?.en ?? null,
       },
       org: this.org,
-      sesion_abierta: this.cajaAbierta ? this.caja.sesionAbierta(ID_SESION_CAJA) : null,
-      sesion_cerrada: this.caja.sesionCerrada(ID_SESION_CAJA),
-      movimientos_sesion: this.caja.movimientos.filter((m) => m.sesion_caja_id === ID_SESION_CAJA),
-      gastos_sesion: this.caja.gastos.filter((g) => g.sesion_caja_id === ID_SESION_CAJA),
+      sesion_abierta: this.cajaAbierta ? this.caja.sesionAbierta(sesionId) : null,
+      sesion_cerrada: this.caja.sesionCerrada(sesionId),
+      movimientos_sesion: this.caja.movimientos.filter((m) => m.sesion_caja_id === sesionId),
+      gastos_sesion: this.caja.gastos.filter((g) => g.sesion_caja_id === sesionId),
       tope_gasto: this.caja.tope(),
-      clientes: this.clientes,
+      clientes: this.clientes.filter((c) => c.ruta_id === rutaId),
       creditos: creditos.filter((c) => idsConSaldo.has(c.id)),
       cuotas: this.cuotas.filter((c) => c.valor - c.pagado > 0 && idsConSaldo.has(c.credito_id)),
-      plantillas: [],
+      plantillas: this.admin.plantillas.filter((p) => p.activa).map((p) => ({ ...p })),
       pagos_sesion: (this.cajaAbierta
-        ? this.pagos.filter((x) => x.sesion_caja_id === ID_SESION_CAJA && !x.anulado_en)
+        ? this.pagos.filter((x) => x.sesion_caja_id === sesionId && !x.anulado_en)
         : []) as DescargaRuta['pagos_sesion'],
-      pagos_oficina: this.novedades(null).pagos_oficina,
-      rechazos: this.novedades(null).rechazos,
+      pagos_oficina: novedades.pagos_oficina.filter((p) => (p as Fila).ruta_id === rutaId),
+      rechazos: novedades.rechazos,
     });
   }
 
@@ -808,6 +902,15 @@ export class ApiSimulada implements ApiKuadra {
       if (tabla === 'pagos') this.validarPago(fila);
       if (tabla === 'gastos') this.caja.gastoRecibido(fila);
       this.recibidos[tabla].push(structuredClone(fila));
+      // El cliente nuevo queda en el servidor: vuelve en la siguiente descarga.
+      if (tabla === 'clientes') {
+        this.clientes.push({
+          calificacion: 'B',
+          bloqueado: false,
+          cupo: 0,
+          ...(structuredClone(fila) as unknown as Cliente),
+        });
+      }
       if (tabla === 'pagos') {
         this.aplicarPagoServidor({
           ...structuredClone(fila),
@@ -903,6 +1006,9 @@ export class ApiSimulada implements ApiKuadra {
       }
       return structuredClone(caja.valor);
     }
+    if (nombre === 'crear_credito' || nombre === 'renovar_credito') {
+      return this.creditoNuevo(args.p as Fila, nombre === 'renovar_credito');
+    }
     if (nombre === 'registrar_pago_oficina') return this.pagoOficina(args.p as Fila);
     if (nombre === 'guardar_plan_ruta') return this.guardarPlan(args.p as Fila);
     if (nombre === 'fijar_ubicacion_cliente') return this.fijarUbicacion(args);
@@ -911,4 +1017,60 @@ export class ApiSimulada implements ApiKuadra {
     }
     throw new ErrorApi(404, `Función desconocida: ${nombre}`);
   }
+}
+
+function personaDemo(
+  perfil_id: string,
+  usuario: string,
+  nombre: string,
+  rol: Rol = 'cobrador',
+): Persona {
+  return {
+    perfil_id,
+    usuario,
+    nombre,
+    telefono: null,
+    rol,
+    activo: true,
+    tope_gasto_diario: null,
+    tope_credito: null,
+  };
+}
+
+/** Quien entra, y (si la empresa ya funciona) una supervisora y dos plantillas ficticias. */
+function sembrarEmpresa(admin: AdminDemo, rol: Rol, vacia: boolean): void {
+  admin.personas.push(personaDemo(ID_PERFIL, USUARIO_DEMO, 'Cobrador de demostración', rol));
+  if (vacia) return;
+  const supervisora = idDet('0000a002', 90);
+  admin.personas.push(
+    personaDemo(supervisora, 'sandra.demo', 'Sandra Supervisora (ficticia)', 'supervisor'),
+  );
+  const base = {
+    org_id: ID_ORG,
+    activa: true,
+    modalidad: 'tasa_fija_capital' as const,
+    cada_k_dias: null,
+    tasa_bp: 2000,
+    dias_gracia: 0,
+    mora_activa: false,
+    mora_tasa_bp: null,
+    excluir_domingos: true,
+    excluir_festivos: false,
+  };
+  admin.plantillas.push(
+    {
+      ...base,
+      id: idDet('0000a007', 1),
+      nombre: 'Diario 24 cuotas (ficticia)',
+      frecuencia: 'diaria',
+      num_cuotas: 24,
+    },
+    {
+      ...base,
+      id: idDet('0000a007', 2),
+      nombre: 'Semanal 8 cuotas (ficticia)',
+      frecuencia: 'semanal',
+      num_cuotas: 8,
+    },
+  );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { HojaCobro } from '../componentes/HojaCobro';
 import { useRuta } from '../app/useRuta';
 import { filtrarFilas } from '../datos/ruta';
@@ -9,6 +9,7 @@ import { FilaCliente } from './PaginaRuta';
 
 export function PaginaClientes() {
   const { filas, caja, cargando } = useRuta();
+  const movido = (useLocation().state as { movido?: string } | null)?.movido;
   const [consulta, setConsulta] = useState('');
   const [cobrando, setCobrando] = useState<FilaRuta | null>(null);
   const visibles = useMemo(() => filtrarFilas(filas, consulta), [filas, consulta]);
@@ -20,6 +21,11 @@ export function PaginaClientes() {
           Nuevo cliente
         </Link>
       </div>
+      {movido ? (
+        <p className="banner" role="status">
+          <span>{movido}</span>
+        </p>
+      ) : null}
       <div className="busqueda">
         <label htmlFor="buscar-clientes" className="campo__etiqueta">
           Buscar cliente

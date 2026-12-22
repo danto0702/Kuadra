@@ -5,7 +5,7 @@ import { Marca } from './PantallaAcceso';
 
 /** Si el usuario tiene varias empresas o rutas, elige con cuál trabajar hoy. */
 export function PantallaSelector() {
-  const { opciones, elegir, recargarOpciones, contexto, volver } = useApp();
+  const { opciones, elegir, entrarSinRuta, recargarOpciones, contexto, volver } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [eligiendo, setEligiendo] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function PantallaSelector() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const hay = opciones.some((o) => o.rutas.length > 0);
+  const hay = opciones.some((o) => o.rutas.length > 0 || o.rol === 'admin');
 
   return (
     <main className="acceso" id="contenido" tabIndex={-1}>
@@ -74,6 +74,12 @@ export function PantallaSelector() {
                 </li>
               ))}
             </ul>
+            {o.rutas.length === 0 && o.rol === 'admin' ? (
+              <>
+                <p className="pagina__apoyo">Esta empresa aún no tiene rutas.</p>
+                <Boton onClick={() => void entrarSinRuta(o)}>Configurar empresa</Boton>
+              </>
+            ) : null}
           </Tarjeta>
         ))}
         <div className="hoja__acciones">

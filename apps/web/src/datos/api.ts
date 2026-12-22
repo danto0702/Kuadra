@@ -1,3 +1,4 @@
+import type { ApiAdmin } from './admin';
 import type { ContextoOrg, DescargaRuta, RespuestaAcceso, TablaServidor, Tokens } from './tipos';
 
 /** Error de la API. `estado` 0 = sin red; 4xx rechazo; 5xx falla del servidor. */
@@ -23,6 +24,8 @@ export class ErrorApi extends Error {
 
 /** Interfaz de acceso al servidor (contrato en docs/CONTRATO_API.md). */
 export interface ApiKuadra {
+  /** Configuración de la empresa (necesita conexión). */
+  readonly admin: ApiAdmin;
   /** Usuario + PIN contra kuadra-acceso. Lanza ErrorApi (401 credenciales, 423 bloqueado, 429). */
   acceso(usuario: string, pin: string): Promise<RespuestaAcceso>;
   /** Entrega a la API los tokens de una sesión ya existente (tras desbloquear con el PIN). */

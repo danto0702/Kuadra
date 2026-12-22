@@ -51,4 +51,4 @@ Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas.
 | 5 | Cierre de caja, arqueo ciego, congelamiento | Ítems de caja del checklist verificados | Hecha: desplegada y probada contra el servidor real (apertura, topes de gasto, entregas, precierre, arqueo ciego, cierre con faltante, reintegro tras el cierre) |
 | 6 | Mapa y orden de ruta | Reordenar en mapa actualiza la lista | Hecha: desplegada y probada contra el servidor real (orden compartido, permisos, ubicación de clientes) y con el mapa real de OpenFreeMap (`docs/RECORRIDO.md`) |
 | 7 | KPIs, exportación Excel/CSV/PDF, comprobantes WhatsApp/PDF | Exportación completa de cartera | Hecha: desplegada y probada contra el servidor real (indicadores con cifras calculadas a mano, permisos por rol, exportación paginada, estado de cuenta y paz y salvo) (`docs/REPORTES.md`) |
-| 8 | SaaS: planes, suscripciones, SuperAdmin, servicios adicionales | Alta de organización de punta a punta | Pendiente |
+| 8 | SaaS: planes, suscripciones, plataforma, servicios adicionales, configuración de la empresa y páginas legales | Alta de organización de punta a punta | En curso (`docs/SUSCRIPCIONES.md`) |

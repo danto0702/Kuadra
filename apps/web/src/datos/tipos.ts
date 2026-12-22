@@ -16,6 +16,9 @@ export interface OrgConfig {
   demo?: boolean;
   /** Exige foto del comprobante al cobrar con pago digital. */
   foto_comprobante_obligatoria?: boolean;
+  cobrador_crea_creditos?: boolean;
+  tope_gasto_diario?: number;
+  arqueo_ciego?: boolean;
   [clave: string]: unknown;
 }
 
@@ -67,6 +70,9 @@ export interface Cliente {
   lng: number | null;
   calificacion?: string;
   bloqueado?: boolean;
+  motivo_bloqueo?: string | null;
+  /** 0 = sin cupo definido. */
+  cupo?: number;
   consentimiento_datos_en?: string | null;
   consentimiento_canal?: string | null;
   consentimiento_version_politica?: string | null;

@@ -65,6 +65,10 @@ interface ValorApp {
   elegir(org: ContextoOrg, ruta: RutaResumen): Promise<void>;
   recargarOpciones(): Promise<void>;
   cambiarRuta(): Promise<void>;
+  /** Administrador de una empresa sin rutas: entra para configurarla. */
+  entrarSinRuta(org: ContextoOrg): Promise<void>;
+  /** Tras cambiar rutas o reglas: actualiza la ruta elegida y vuelve a descargarla. */
+  refrescarContexto(): Promise<void>;
   bloquear(): void;
   /** Cancela el cambio de ruta y vuelve a la ruta actual. */
   volver(): void;
@@ -233,6 +237,62 @@ export function ProveedorApp({
     [acceso, api, db],
   );
 
+  const entrarSinRuta = useCallback(
+    async (org: ContextoOrg) => {
+      const reg = await acceso.registro();
+      if (!reg) throw new Error('Tu sesión ya no está disponible. Ingresa de nuevo.');
+      const nuevo: ContextoActivo = {
+        org_id: org.org_id,
+        org_nombre: org.org_nombre,
+        ruta_id: '',
+        ruta_nombre: 'Sin ruta',
+        rol: org.rol,
+        perfil_id: reg.perfil_id,
+      };
+      await db.transaction('rw', db.tables, async () => {
+        await Promise.all(TABLAS_DE_RUTA.map((t) => db[t].clear()));
+        await db.meta.bulkDelete([
+          'plan_ruta',
+          'avisos_mapa',
+          'sesion_caja',
+          'sesion_cerrada',
+          'tope_gasto',
+          'ultima_descarga',
+          'rechazos',
+        ]);
+        await db.guardarMeta('contexto', nuevo);
+        await db.guardarMeta('org', {
+          id: org.org_id,
+          nombre: org.org_nombre,
+          config: org.config,
+          zona_horaria: 'America/Bogota',
+        });
+      });
+      setContexto(nuevo);
+      setFase('lista');
+    },
+    [acceso, db],
+  );
+
+  const refrescarContexto = useCallback(async () => {
+    const actual = await db.leerMeta<ContextoActivo>('contexto');
+    if (!actual) return;
+    const org = (await cargarOpciones()).find((o) => o.org_id === actual.org_id);
+    if (!org) return;
+    const ruta = org.rutas.find((r) => r.id === actual.ruta_id);
+    if (ruta) {
+      const nuevo = { ...actual, org_nombre: org.org_nombre, ruta_nombre: ruta.nombre };
+      await db.guardarMeta('contexto', nuevo);
+      setContexto(nuevo);
+      await sync.descargarFresca();
+      return;
+    }
+    // Cambiar de ruta borra lo local: nunca con registros sin enviar.
+    if ((await db.outbox.where('estado').equals('pendiente').count()) > 0) return;
+    if (org.rutas[0]) await elegir(org, org.rutas[0]);
+    else await entrarSinRuta(org);
+  }, [db, cargarOpciones, sync, elegir, entrarSinRuta]);
+
   /** Tras entrar o desbloquear: ruta guardada, o elegir (automático si solo hay una). */
   const entrarAlContexto = useCallback(
     async (reg: { perfil_id: string; usuario: string; nombre: string }) => {
@@ -241,6 +301,8 @@ export function ProveedorApp({
       if (guardado && guardado.perfil_id === reg.perfil_id) {
         setContexto(guardado);
         setFase('lista');
+        // Quizá ya crearon la primera ruta desde otro equipo.
+        if (!guardado.ruta_id) void refrescarContexto().catch(() => undefined);
         return;
       }
       setFase('elegir');
@@ -248,11 +310,14 @@ export function ProveedorApp({
         const lista = await cargarOpciones();
         const rutas = lista.flatMap((o) => o.rutas.map((r) => ({ o, r })));
         if (rutas.length === 1 && rutas[0]) await elegir(rutas[0].o, rutas[0].r);
+        else if (rutas.length === 0 && lista.length === 1 && lista[0]?.rol === 'admin') {
+          await entrarSinRuta(lista[0]);
+        }
       } catch {
         // La pantalla de selección muestra el aviso y permite reintentar.
       }
     },
-    [db, cargarOpciones, elegir],
+    [db, cargarOpciones, elegir, entrarSinRuta, refrescarContexto],
   );
 
   // Arranque: ¿hay una sesión guardada en este teléfono?
@@ -435,6 +500,8 @@ export function ProveedorApp({
       await cargarOpciones();
     },
     cambiarRuta,
+    entrarSinRuta,
+    refrescarContexto,
     bloquear,
     volver: () => {
       if (contexto) setFase('lista');

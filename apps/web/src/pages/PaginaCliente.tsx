@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { HojaCobro } from '../componentes/HojaCobro';
 import { HojaPagoOficina } from '../componentes/HojaPagoOficina';
 import { HojaComprobante } from '../componentes/HojaComprobante';
 import { HojaDocumentos } from '../componentes/HojaDocumentos';
+import { HojaCredito } from '../componentes/HojaCredito';
+import { HojaEditarCliente } from '../componentes/HojaEditarCliente';
 import { esGestion } from '../app/destinos';
 import { HojaNovedad } from '../componentes/FormNovedad';
-import { useApp } from '../app/contexto';
+import { useApp, useConfig } from '../app/contexto';
 import { useRuta } from '../app/useRuta';
 import { enlaceWhatsApp, telefonoWhatsApp } from '../datos/comprobante';
 import { fechaCorta, horaCorta, pesosTxt } from '../datos/formato';
@@ -32,6 +34,10 @@ export function PaginaCliente() {
   const [oficina, setOficina] = useState(false);
   const [comprobante, setComprobante] = useState<string | null>(null);
   const [documentos, setDocumentos] = useState(false);
+  const [credito, setCredito] = useState<'nuevo' | 'renovar' | null>(null);
+  const [editando, setEditando] = useState(false);
+  const config = useConfig();
+  const navegar = useNavigate();
 
   if (cargando) return <p className="pagina__apoyo">Cargando…</p>;
   if (!fila) {
@@ -52,6 +58,11 @@ export function PaginaCliente() {
     (a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero,
   );
   const pagos = fila.pagosHoy;
+  const gestion = esGestion(contexto?.rol);
+  const puedePrestar =
+    gestion || (contexto?.rol === 'cobrador' && config.cobrador_crea_creditos === true);
+  // Un cliente creado sin señal todavía no existe en el servidor.
+  const sinSubir = c.local === true;
 
   return (
     <>
@@ -62,6 +73,13 @@ export function PaginaCliente() {
         </div>
         {fila.estado ? <InsigniaEstado estado={fila.estado} /> : null}
       </div>
+
+      {c.bloqueado ? (
+        <p className="banner" role="note">
+          <Icono id="lock" />
+          <span>Bloqueado{c.motivo_bloqueo ? `: ${c.motivo_bloqueo}` : ''}</span>
+        </p>
+      ) : null}
 
       <Tarjeta className="ficha__bloque" aria-label="Contacto">
         <p>{c.direccion ?? 'Sin dirección'}</p>
@@ -88,6 +106,11 @@ export function PaginaCliente() {
             </a>
           ) : null}
           {!tel ? <p className="pagina__apoyo">Sin teléfono registrado.</p> : null}
+          {gestion && !sinSubir ? (
+            <Boton variante="secundario" icono="pen" onClick={() => setEditando(true)}>
+              Editar datos
+            </Boton>
+          ) : null}
         </div>
       </Tarjeta>
 
@@ -117,7 +140,8 @@ export function PaginaCliente() {
           </>
         ) : (
           <p className="pagina__apoyo">
-            Este cliente aún no tiene un crédito activo. Tu supervisor lo crea desde el panel.
+            Este cliente aún no tiene un crédito activo.
+            {puedePrestar ? '' : ' Pídele a tu supervisor que lo cree.'}
           </p>
         )}
         {fila.credito && fila.saldoTotal > 0 ? (
@@ -134,6 +158,20 @@ export function PaginaCliente() {
           <Boton variante="secundario" icono="building" onClick={() => setOficina(true)}>
             Registrar pago de oficina
           </Boton>
+        ) : null}
+        {puedePrestar && !sinSubir ? (
+          <Boton
+            variante={fila.credito ? 'secundario' : 'primario'}
+            icono="file-check"
+            onClick={() => setCredito(fila.credito ? 'renovar' : 'nuevo')}
+          >
+            {fila.credito ? 'Renovar crédito' : 'Nuevo crédito'}
+          </Boton>
+        ) : null}
+        {puedePrestar && sinSubir ? (
+          <p className="pagina__apoyo">
+            El cliente aún no se ha enviado. Cuando haya señal podrás crear su crédito.
+          </p>
         ) : null}
         {!caja && fila.credito ? (
           <p className="pagina__apoyo">
@@ -231,6 +269,23 @@ export function PaginaCliente() {
       ) : null}
       {documentos ? (
         <HojaDocumentos clienteId={c.id} nombre={nombre} onCerrar={() => setDocumentos(false)} />
+      ) : null}
+      {credito ? (
+        <HojaCredito
+          fila={fila}
+          renovar={credito === 'renovar'}
+          onCerrar={() => setCredito(null)}
+        />
+      ) : null}
+      {editando ? (
+        <HojaEditarCliente
+          cliente={c}
+          conCredito={fila.credito !== null}
+          onCerrar={() => setEditando(false)}
+          onMovido={(ruta) =>
+            navegar('/clientes', { state: { movido: `${nombre} pasó a ${ruta}.` } })
+          }
+        />
       ) : null}
       {oficina ? <HojaPagoOficina fila={fila} onCerrar={() => setOficina(false)} /> : null}
       {cobrando ? <HojaCobro fila={fila} onCerrar={() => setCobrando(false)} /> : null}

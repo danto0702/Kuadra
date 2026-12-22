@@ -1,0 +1,189 @@
+/* Configuración, guía de inicio y plan de cuotas */
+.config__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.config__pestana {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  border: var(--borde) solid var(--ink);
+  background: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+}
+.config__pestana[aria-current='page'] {
+  background: var(--yellow);
+}
+.config__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.config__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.config__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  align-self: stretch;
+}
+.config__nombre {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.config__estado {
+  color: var(--ok);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  padding: 2px 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.config__estado--no {
+  color: var(--muted);
+}
+.config__grupo {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.config__bloque,
+.config__confirmar {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-2);
+}
+.config__confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.config__area {
+  padding: 12px 16px;
+  font: inherit;
+}
+
+.nota {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  font-size: 0.9rem;
+}
+
+.guia {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guia__pasos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guia__paso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-2);
+  text-decoration: none;
+  font-weight: 600;
+}
+.guia__marca {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: var(--borde) solid var(--ink);
+}
+.guia__paso--hecho .guia__marca {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #ffffff;
+}
+.guia__texto {
+  flex: 1;
+  min-width: 0;
+}
+.guia__estado {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.guia__paso--hecho .guia__estado {
+  color: var(--ok);
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.plan__titulo {
+  font-size: 1.125rem;
+}
+.plan__totales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 0;
+}
+.plan__totales dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.plan__totales dd {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.plan__destacado dd {
+  font-size: 1.75rem;
+}
+.plan__tabla {
+  flex: none;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.plan__tabla table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.plan__tabla th,
+.plan__tabla td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line-2);
+}
+.plan__tabla th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+}
+.plan__tabla th:last-child,
+.plan__tabla td:last-child {
+  text-align: right;
+}

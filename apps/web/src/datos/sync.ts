@@ -101,6 +101,12 @@ export class Sincronizador {
     return this.enVuelo;
   }
 
+  /** Espera la sincronización en curso (pudo empezar antes del cambio) y descarga de nuevo. */
+  async descargarFresca(): Promise<ResultadoSync> {
+    await this.enVuelo?.catch(() => undefined);
+    return this.sincronizar({ forzar: true, descargar: true });
+  }
+
   private async ciclo(opc: { forzar?: boolean; descargar?: boolean }): Promise<ResultadoSync> {
     const r: ResultadoSync = {
       subidos: 0,
@@ -344,7 +350,7 @@ export class Sincronizador {
     if (!this.enLinea()) return false;
     const contexto = await this.db.leerMeta<ContextoActivo>('contexto');
     const ultima = await this.db.leerMeta<string>('ultima_descarga');
-    if (!contexto || !ultima) return false;
+    if (!contexto?.ruta_id || !ultima) return false;
     // Margen para registros cuya transacción empezó antes de la última descarga.
     const desde = new Date(Date.parse(ultima) - 120_000).toISOString();
     let n: NovedadesRuta;
@@ -370,7 +376,8 @@ export class Sincronizador {
   // --------------------------------------------------------------- descarga
   private async descargar(r: ResultadoSync): Promise<void> {
     const contexto = await this.db.leerMeta<ContextoActivo>('contexto');
-    if (!contexto) return;
+    // Una empresa sin rutas no tiene nada que descargar.
+    if (!contexto?.ruta_id) return;
     const datos = await this.api.descargar_ruta(contexto.ruta_id);
     const inicio = await this.op.inicioSesion?.();
     const revocada = datos.perfil?.sesiones_revocadas_en;

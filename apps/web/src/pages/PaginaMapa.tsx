@@ -238,6 +238,18 @@ export function PaginaMapa() {
   const filaAbierta = filas.find((f) => f.cliente.id === abierta) ?? null;
   const mapaListo = estadoMapa === 'listo' || estadoMapa === 'sin_fondo';
 
+  if (contexto && !contexto.ruta_id) {
+    return (
+      <>
+        <h1 className="pagina__titulo">Mapa</h1>
+        <p className="pagina__apoyo">El mapa se activa cuando tengas una ruta con clientes.</p>
+        <Link to="/" className="boton boton--secundario">
+          Volver a la ruta
+        </Link>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="ruta__cabeza">

@@ -2,6 +2,7 @@ import { MENSAJE_PRECIERRE } from '../datos/operaciones';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { HojaCobro } from '../componentes/HojaCobro';
+import { GuiaInicio } from '../componentes/GuiaInicio';
 import { useApp } from '../app/contexto';
 import { useRuta } from '../app/useRuta';
 import { fechaCorta, pesosTxt } from '../datos/formato';
@@ -93,6 +94,8 @@ export function PaginaRuta() {
       ? Math.min(100, Math.round((resumen.cobrado / resumen.esperado) * 100))
       : 0;
 
+  const guia = contexto?.rol === 'admin' ? <GuiaInicio /> : null;
+
   async function sincronizar() {
     setSincronizando(true);
     try {
@@ -100,6 +103,20 @@ export function PaginaRuta() {
     } finally {
       setSincronizando(false);
     }
+  }
+
+  if (contexto && !contexto.ruta_id) {
+    return (
+      <>
+        <h1 className="pagina__titulo">Ruta</h1>
+        <p className="pagina__apoyo">
+          {contexto.rol === 'admin'
+            ? 'Tu empresa aún no tiene rutas. Sigue estos pasos para empezar.'
+            : 'Aún no tienes una ruta asignada. Pídesela a tu administrador.'}
+        </p>
+        {guia}
+      </>
+    );
   }
 
   return (
@@ -125,6 +142,7 @@ export function PaginaRuta() {
         </div>
       </div>
 
+      {guia}
       {caja?.estado === 'precerrada' ? (
         <p className="banner" role="status">
           <Icono id="lock" />

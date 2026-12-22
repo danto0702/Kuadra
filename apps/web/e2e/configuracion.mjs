@@ -1,0 +1,238 @@
+// Etapa 8: una empresa vacía se configura desde la app hasta cobrar la primera cuota y renovar.
+// CAPTURAS=1 guarda las pantallas en docs/capturas.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { abrirDemo, entrarConDemo, RAIZ_WEB, tecleaPin } from './comun.mjs';
+
+const MOVIL = { viewport: { width: 390, height: 844 }, hasTouch: true };
+const ESCRITORIO = { viewport: { width: 1366, height: 800 } };
+const PANTALLAS = [
+  '/',
+  '/cobros',
+  '/caja',
+  '/clientes',
+  '/clientes/nuevo',
+  '/mapa',
+  '/gastos',
+  '/verificacion',
+  '/reportes',
+  '/mas',
+  '/configuracion/rutas',
+  '/configuracion/personas',
+  '/configuracion/plantillas',
+  '/configuracion/empresa',
+];
+
+async function captura(pagina, nombre) {
+  if (process.env.CAPTURAS !== '1') return;
+  // La barra inferior fija taparía el contenido en una captura de página completa.
+  const hoja = await pagina.getByRole('dialog').count();
+  const estilo = await pagina.addStyleTag({
+    content: hoja ? ':root{}' : '.nav--inferior,.superior,.lateral{position:static}',
+  });
+  if (!hoja) await pagina.evaluate(() => window.scrollTo(0, 0));
+  await pagina.screenshot({
+    path: join(RAIZ_WEB, '..', '..', 'docs', 'capturas', `etapa8-${nombre}.png`),
+    fullPage: !hoja,
+  });
+  await estilo.evaluate((e) => e.remove());
+}
+
+/** Navega sin recargar: los datos de la demostración viven en memoria. */
+const ir = (pagina, ruta) =>
+  pagina.evaluate((r) => {
+    window.history.pushState({}, '', r);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, ruta);
+
+/** Ayer menos unos días, para que la primera cuota ya esté por cobrar. */
+const haceDias = (n) =>
+  new Date(Date.now() - n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+
+async function alturaTactil(pagina, donde) {
+  const bajos = await pagina.evaluate(() =>
+    [...document.querySelectorAll('main .boton, [role=dialog] .boton, .guia__paso, main select')]
+      .filter((e) => e.offsetParent && e.getBoundingClientRect().height < 47.5)
+      .map((e) => e.textContent.trim().slice(0, 40)),
+  );
+  assert.deepEqual(bajos, [], `${donde}: controles de menos de 48 px`);
+}
+
+async function revisar(pagina, donde, sinDesbordamiento) {
+  await sinDesbordamiento(pagina, donde);
+  await alturaTactil(pagina, donde);
+}
+
+async function pasosListos(pagina, n) {
+  await ir(pagina, '/');
+  await pagina.getByText(`${n} de 6 pasos listos`).waitFor();
+}
+
+async function recorrido(navegador, opciones, sufijo, sinDesbordamiento) {
+  const contexto = await navegador.newContext(opciones);
+  const pagina = await abrirDemo(contexto, '&vacia=1');
+  const errores = [];
+  pagina.on('pageerror', (e) => errores.push(e.message));
+
+  await pagina.getByLabel('Usuario').fill('demo');
+  await tecleaPin(pagina, '123456');
+  await pagina.getByRole('checkbox', { name: /Acepto los/ }).check();
+  await pagina.getByRole('checkbox', { name: /mayor de 18/ }).check();
+  await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await pagina.getByRole('heading', { name: 'Pon en marcha tu empresa' }).waitFor();
+  await pagina.getByText('0 de 6 pasos listos').waitFor();
+  await revisar(pagina, `inicio vacío ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `guia-inicio-${sufijo}`);
+
+  // Sin rutas ninguna pantalla se rompe.
+  for (const ruta of PANTALLAS) {
+    await ir(pagina, ruta);
+    await pagina.locator('main h1').first().waitFor();
+    await sinDesbordamiento(pagina, `${ruta} sin rutas ${sufijo}`);
+  }
+
+  // 1 y 2: ruta con el propio administrador de cobrador.
+  await ir(pagina, '/configuracion/rutas');
+  await pagina.getByRole('button', { name: 'Nueva ruta' }).click();
+  let hoja = pagina.getByRole('dialog');
+  await hoja.getByLabel('Nombre de la ruta').fill('Ruta Centro (ficticia)');
+  const cobrador = hoja.getByLabel('Cobrador');
+  const yo = await cobrador.locator('option', { hasText: '(tú)' }).getAttribute('value');
+  await cobrador.selectOption(yo);
+  await revisar(pagina, `hoja de ruta ${sufijo}`, sinDesbordamiento);
+  await hoja.getByRole('button', { name: 'Guardar ruta' }).click();
+  await hoja.waitFor({ state: 'detached' });
+  await revisar(pagina, `rutas ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `configuracion-${sufijo}`);
+
+  // Además, una persona nueva con su PIN.
+  await ir(pagina, '/configuracion/personas');
+  await pagina.getByRole('button', { name: 'Nueva persona' }).click();
+  hoja = pagina.getByRole('dialog');
+  await hoja.getByLabel('Nombre completo').fill('Carlos Cobrador (ficticio)');
+  await hoja.getByLabel('Usuario para entrar').fill('carlos.ficticio');
+  await hoja.getByLabel('PIN de 6 dígitos').fill('482913');
+  await revisar(pagina, `hoja de persona ${sufijo}`, sinDesbordamiento);
+  await hoja.getByRole('button', { name: 'Crear persona' }).click();
+  await hoja.waitFor({ state: 'detached' });
+  await pagina.getByRole('button', { name: /Gestionar a Carlos/ }).waitFor();
+  await revisar(pagina, `personas ${sufijo}`, sinDesbordamiento);
+  await pasosListos(pagina, 2);
+
+  // 3: plantilla con vista previa.
+  await ir(pagina, '/configuracion/plantillas');
+  await pagina.getByRole('button', { name: 'Nueva plantilla' }).click();
+  hoja = pagina.getByRole('dialog');
+  await hoja.getByLabel('Nombre de la plantilla').fill('Diario 10 (ficticia)');
+  await hoja.getByLabel('Número de cuotas').fill('10');
+  await hoja.getByLabel('Tasa total del crédito (%)').fill('20');
+  await hoja.getByTestId('plan-total').waitFor();
+  await revisar(pagina, `hoja de plantilla ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `plantilla-${sufijo}`);
+  await hoja.getByRole('button', { name: 'Guardar plantilla' }).click();
+  await hoja.waitFor({ state: 'detached' });
+
+  await ir(pagina, '/configuracion/empresa');
+  await pagina.getByRole('button', { name: 'Guardar reglas' }).waitFor();
+  await revisar(pagina, `reglas ${sufijo}`, sinDesbordamiento);
+
+  // 4: primer cliente.
+  await ir(pagina, '/clientes/nuevo');
+  await pagina.getByLabel('Nombre completo').fill('Tienda La Esquina (ficticia)');
+  await pagina.getByRole('checkbox', { name: /autorizó/ }).check();
+  await pagina.getByRole('button', { name: 'Guardar cliente' }).click();
+
+  // 5: primer crédito desde la ficha; el doble toque no crea dos.
+  await pagina.getByRole('button', { name: 'Nuevo crédito' }).click();
+  hoja = pagina.getByRole('dialog');
+  await hoja.getByLabel('Valor a prestar').fill('100000');
+  await hoja.getByLabel('Fecha de inicio').fill(haceDias(5));
+  await hoja.getByRole('button', { name: 'Ver plan de cuotas' }).click();
+  assert.match(await hoja.getByTestId('plan-total').innerText(), /120\.000/);
+  await revisar(pagina, `nuevo crédito ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `nuevo-credito-${sufijo}`);
+  await hoja.getByRole('button', { name: 'Confirmar crédito' }).dblclick();
+  await hoja.waitFor({ state: 'detached' });
+  await pagina.getByRole('button', { name: 'Renovar crédito' }).waitFor();
+  await pasosListos(pagina, 5);
+
+  // 6: caja del día, y con eso la guía desaparece.
+  await ir(pagina, '/caja');
+  await pagina.getByLabel(/^Base de Ruta Centro/).fill('500000');
+  await pagina.getByRole('button', { name: 'Abrir 1 caja' }).click();
+  await pagina.getByRole('button', { name: /Ver caja de Ruta Centro/ }).waitFor();
+  await ir(pagina, '/');
+  const cobrar = pagina.getByRole('button', { name: /^Cobrar a Tienda/ });
+  await cobrar.waitFor();
+  await pagina
+    .getByRole('heading', { name: 'Pon en marcha tu empresa' })
+    .waitFor({ state: 'detached' });
+
+  await cobrar.click();
+  hoja = pagina.getByRole('dialog');
+  await hoja.getByRole('button', { name: 'Efectivo', exact: true }).click();
+  await hoja.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await hoja.getByRole('heading', { name: 'Cobro registrado' }).waitFor();
+  await hoja.getByRole('button', { name: 'Listo', exact: true }).click();
+  await hoja.waitFor({ state: 'detached' });
+
+  // Renovar: se compensa el saldo y se entrega la diferencia.
+  await ir(pagina, '/clientes');
+  await pagina.getByRole('link', { name: /Tienda La Esquina/ }).click();
+  await pagina.getByRole('button', { name: 'Renovar crédito' }).click();
+  hoja = pagina.getByRole('dialog');
+  await hoja.getByLabel('Valor a prestar').fill('200000');
+  await hoja.getByRole('button', { name: 'Ver plan de cuotas' }).click();
+  const pesos = async (id) => Number((await hoja.getByTestId(id).innerText()).replace(/\D/g, ''));
+  const saldo = await pesos('saldo-compensa');
+  assert.ok(saldo > 0 && saldo < 120_000, `saldo que se compensa: ${saldo}`);
+  assert.equal(await pesos('efectivo-entrega'), 200_000 - saldo);
+  await revisar(pagina, `renovación ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `renovacion-${sufijo}`);
+  await hoja.getByRole('button', { name: 'Confirmar renovación' }).click();
+  await hoja.waitFor({ state: 'detached' });
+
+  // Editar el cliente desde la ficha.
+  await pagina.getByRole('button', { name: 'Editar datos' }).click();
+  hoja = pagina.getByRole('dialog');
+  await revisar(pagina, `editar cliente ${sufijo}`, sinDesbordamiento);
+  await hoja.getByLabel(/^Dirección/).fill('Calle ficticia 1');
+  await hoja.getByRole('button', { name: 'Guardar cambios' }).click();
+  await hoja.waitFor({ state: 'detached' });
+  await pagina.getByText('Calle ficticia 1').first().waitFor();
+
+  if (opciones.hasTouch) {
+    await pagina.setViewportSize({ width: 320, height: 640 });
+    for (const ruta of PANTALLAS) {
+      await ir(pagina, ruta);
+      await pagina.locator('main h1').first().waitFor();
+      await sinDesbordamiento(pagina, `${ruta} a 320 px`);
+    }
+  }
+  assert.deepEqual(errores, [], `errores en la página (${sufijo})`);
+  await contexto.close();
+}
+
+async function cobradorSinAcceso(navegador) {
+  const contexto = await navegador.newContext(MOVIL);
+  const pagina = await abrirDemo(contexto, '&rol=cobrador');
+  await entrarConDemo(pagina);
+  await ir(pagina, '/mas');
+  await pagina.getByRole('heading', { level: 1 }).waitFor();
+  assert.equal(await pagina.getByRole('link', { name: 'Configuración' }).count(), 0);
+  await ir(pagina, '/configuracion/personas');
+  await pagina.getByText('Tu rol no puede ver la configuración').waitFor();
+  assert.equal(await pagina.getByRole('button', { name: 'Nueva persona' }).count(), 0);
+  await contexto.close();
+}
+
+export async function e2eConfiguracion(navegador, ok, sinDesbordamiento) {
+  await recorrido(navegador, MOVIL, 'movil', sinDesbordamiento);
+  ok(
+    'empresa vacía en móvil: ruta, persona, plantilla, cliente, crédito, caja, cobro y renovación',
+  );
+  await recorrido(navegador, ESCRITORIO, 'pc', sinDesbordamiento);
+  ok('empresa vacía en PC: mismo recorrido sin errores ni desbordes');
+  await cobradorSinAcceso(navegador);
+  ok('cobrador: sin Configuración en el menú y aviso claro al entrar por la dirección');
+}

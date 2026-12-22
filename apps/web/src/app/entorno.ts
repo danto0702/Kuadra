@@ -11,6 +11,8 @@ const CLAVE_DEMO = 'kuadra.demo';
 /** Opciones de la demostración: `&rol=cobrador` y `&ciego=1`. */
 const CLAVE_ROL = 'kuadra.demo.rol';
 const CLAVE_CIEGO = 'kuadra.demo.ciego';
+/** `&vacia=1`: empresa recién creada, sin nada configurado. */
+const CLAVE_VACIA = 'kuadra.demo.vacia';
 
 /**
  * Modo demostración: ?demo=1 en la dirección o elegido antes en este navegador.
@@ -23,6 +25,7 @@ export function esDemo(): boolean {
       window.localStorage.setItem(CLAVE_DEMO, '1');
       window.localStorage.setItem(CLAVE_ROL, q.get('rol') === 'cobrador' ? 'cobrador' : 'admin');
       window.localStorage.setItem(CLAVE_CIEGO, q.get('ciego') === '1' ? '1' : '0');
+      window.localStorage.setItem(CLAVE_VACIA, q.get('vacia') === '1' ? '1' : '0');
       return true;
     }
     return window.localStorage.getItem(CLAVE_DEMO) === '1';
@@ -39,6 +42,7 @@ export function desactivarDemo(): void {
   window.localStorage.removeItem(CLAVE_DEMO);
   window.localStorage.removeItem(CLAVE_ROL);
   window.localStorage.removeItem(CLAVE_CIEGO);
+  window.localStorage.removeItem(CLAVE_VACIA);
 }
 
 /** La demostración usa su propia base local y datos ficticios en memoria: nunca toca datos reales. */
@@ -49,7 +53,9 @@ export async function crearEntorno(demo: boolean): Promise<Entorno> {
     const rol = window.localStorage.getItem(CLAVE_ROL) === 'cobrador' ? 'cobrador' : 'admin';
     const config: Record<string, unknown> =
       window.localStorage.getItem(CLAVE_CIEGO) === '1' ? { arqueo_ciego: true } : {};
+    const vacia = window.localStorage.getItem(CLAVE_VACIA) === '1';
     const api = new ApiSimulada({
+      vacia,
       clientes: 40,
       bandeja: 36,
       bandejaCajaCerrada: true,
@@ -58,7 +64,9 @@ export async function crearEntorno(demo: boolean): Promise<Entorno> {
     });
     // Permite a las pruebas de extremo a extremo inspeccionar lo que "recibió el servidor".
     (window as unknown as { __kuadraDemo?: unknown }).__kuadraDemo = api;
-    return { db: new KuadraDB(NOMBRE_DB_DEMO), api, demo: true };
+    // La empresa vacía usa otra base local para no mezclarse con la demostración normal.
+    const nombre = vacia ? `${NOMBRE_DB_DEMO}-vacia` : NOMBRE_DB_DEMO;
+    return { db: new KuadraDB(nombre), api, demo: true };
   }
   const { ApiSupabase } = await import('../datos/apiSupabase');
   return { db: new KuadraDB(NOMBRE_DB), api: new ApiSupabase(), demo: false };

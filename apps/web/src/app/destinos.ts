@@ -21,7 +21,7 @@ export const DESTINOS_SECUNDARIOS: Destino[] = [
   { ruta: '/gastos', etiqueta: 'Gastos', icono: 'doc' },
   { ruta: '/verificacion', etiqueta: 'Verificación', icono: 'check', soloGestion: true },
   { ruta: '/reportes', etiqueta: 'Reportes', icono: 'chart', soloGestion: true },
-  { ruta: '/configuracion', etiqueta: 'Configuración', icono: 'lock' },
+  { ruta: '/configuracion', etiqueta: 'Configuración', icono: 'lock', soloGestion: true },
 ];
 
 /** Barra lateral en escritorio: principales (sin "Más") + secundarios. */

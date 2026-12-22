@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useApp } from '../app/contexto';
 import { crearCliente } from '../datos/operaciones';
 import { obtenerUbicacion } from '../datos/ubicacion';
@@ -8,7 +8,7 @@ import { Boton, CampoTexto, Casilla } from '../ui';
 import { ENLACES_LEGALES } from './PantallaAcceso';
 
 export function PaginaClienteNuevo() {
-  const { entorno } = useApp();
+  const { entorno, contexto, sync } = useApp();
   const navegar = useNavigate();
   const [nombre, setNombre] = useState('');
   const [apodo, setApodo] = useState('');
@@ -35,11 +35,24 @@ export function PaginaClienteNuevo() {
         ubicacion,
         consentimiento,
       });
+      void sync.sincronizar();
       navegar(`/clientes/${c.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos guardar el cliente.');
       setGuardando(false);
     }
+  }
+
+  if (contexto && !contexto.ruta_id) {
+    return (
+      <>
+        <h1 className="pagina__titulo">Nuevo cliente</h1>
+        <p className="pagina__apoyo">Primero crea una ruta: cada cliente pertenece a una.</p>
+        <Link to="/configuracion/rutas" className="boton boton--primario">
+          Crear ruta
+        </Link>
+      </>
+    );
   }
 
   return (
