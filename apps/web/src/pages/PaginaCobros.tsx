@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useConfig } from '../app/contexto';
 import { AvisoRechazos } from '../componentes/AvisoRechazos';
+import { HojaComprobante } from '../componentes/HojaComprobante';
 import { useAhora, useRuta } from '../app/useRuta';
 import { horaCorta, pesosTxt } from '../datos/formato';
 import {
@@ -11,7 +12,7 @@ import {
   deshacerCobro,
   ventanaAnulacionMin,
 } from '../datos/operaciones';
-import { pagoVigente } from '../datos/saldo';
+import { conComprobante, pagoVigente } from '../datos/saldo';
 import type { PagoLocal } from '../datos/tipos';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
 
@@ -39,6 +40,7 @@ export function PaginaCobros() {
   const [deshaciendo, setDeshaciendo] = useState<Grupo | null>(null);
   const [motivo, setMotivo] = useState<string>(MOTIVOS_ANULACION[0]);
   const [error, setError] = useState<string | null>(null);
+  const [comprobante, setComprobante] = useState<string | null>(null);
 
   const grupos = useMemo(() => {
     const nombres = new Map(clientes.map((c) => [c.id, c.apodo || c.nombre]));
@@ -144,6 +146,15 @@ export function PaginaCobros() {
                       ? ' · Por verificar'
                       : ''}
                   </span>
+                  {g.pagos.some(conComprobante) ? (
+                    <Boton
+                      variante="secundario"
+                      onClick={() => setComprobante(g.id)}
+                      aria-label={`Comprobante de ${g.cliente}`}
+                    >
+                      Comprobante
+                    </Boton>
+                  ) : null}
                   {puede ? (
                     <Boton
                       variante="secundario"
@@ -173,10 +184,23 @@ export function PaginaCobros() {
                 </span>
                 <span className="cifra">{pesosTxt(p.monto)}</span>
                 <span className="ficha__estado">Cobrado</span>
+                {conComprobante(p) ? (
+                  <Boton
+                    variante="secundario"
+                    onClick={() => setComprobante(p.grupo_pago_id)}
+                    aria-label={`Comprobante de ${cliente}`}
+                  >
+                    Comprobante
+                  </Boton>
+                ) : null}
               </li>
             ))}
           </ul>
         </Tarjeta>
+      ) : null}
+
+      {comprobante ? (
+        <HojaComprobante grupoId={comprobante} onCerrar={() => setComprobante(null)} />
       ) : null}
 
       {deshaciendo ? (

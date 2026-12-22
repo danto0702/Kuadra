@@ -14,6 +14,11 @@ export function pagoVigente(p: PagoLocal): boolean {
   return p.estado !== 'rechazado' && !p.anulado_en && p.estado_verificacion !== 'rechazado';
 }
 
+/** Solo lo vigente que fue plata tiene comprobante: la compensación de una renovación, no. */
+export function conComprobante(p: PagoLocal): boolean {
+  return pagoVigente(p) && (p.metodo as string) !== 'compensacion';
+}
+
 /** Pagos cuyo efecto aún NO está en las cuotas descargadas. */
 export function pagosPorAplicar(pagos: readonly PagoLocal[]): PagoLocal[] {
   return pagos.filter((p) => !p.base_servidor && pagoVigente(p));

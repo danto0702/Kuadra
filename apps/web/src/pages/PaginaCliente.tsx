@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { HojaCobro } from '../componentes/HojaCobro';
 import { HojaPagoOficina } from '../componentes/HojaPagoOficina';
+import { HojaComprobante } from '../componentes/HojaComprobante';
+import { HojaDocumentos } from '../componentes/HojaDocumentos';
 import { esGestion } from '../app/destinos';
 import { HojaNovedad } from '../componentes/FormNovedad';
 import { useApp } from '../app/contexto';
@@ -10,6 +12,7 @@ import { useRuta } from '../app/useRuta';
 import { enlaceWhatsApp, telefonoWhatsApp } from '../datos/comprobante';
 import { fechaCorta, horaCorta, pesosTxt } from '../datos/formato';
 import { TIPOS_NOVEDAD } from '../datos/operaciones';
+import { conComprobante } from '../datos/saldo';
 import { Boton, Icono, InsigniaEstado, Tarjeta } from '../ui';
 
 const ETIQUETA_CUOTA = { pendiente: 'Pendiente', parcial: 'Parcial', pagada: 'Pagada' } as const;
@@ -27,6 +30,8 @@ export function PaginaCliente() {
   const [cobrando, setCobrando] = useState(false);
   const [novedad, setNovedad] = useState(false);
   const [oficina, setOficina] = useState(false);
+  const [comprobante, setComprobante] = useState<string | null>(null);
+  const [documentos, setDocumentos] = useState(false);
 
   if (cargando) return <p className="pagina__apoyo">Cargando…</p>;
   if (!fila) {
@@ -145,7 +150,7 @@ export function PaginaCliente() {
           <p className="pagina__apoyo">Todavía no has cobrado a este cliente hoy.</p>
         ) : (
           <ul className="ficha__lista">
-            {pagos.map((p) => (
+            {pagos.map((p, i) => (
               <li key={p.id} className="ficha__fila">
                 <span>
                   {horaCorta(p.creado_ms, org?.zona_horaria)} ·{' '}
@@ -161,11 +166,34 @@ export function PaginaCliente() {
                       : 'Sin enviar'}
                   {p.estado_verificacion === 'por_verificar' ? ' · Por verificar' : ''}
                 </span>
+                {/* Un cobro mixto es un solo comprobante: el botón sale una vez. */}
+                {conComprobante(p) &&
+                pagos.findIndex((x) => x.grupo_pago_id === p.grupo_pago_id) === i ? (
+                  <Boton
+                    variante="secundario"
+                    onClick={() => setComprobante(p.grupo_pago_id)}
+                    aria-label={`Comprobante del pago de ${pesosTxt(p.monto)}, ${horaCorta(p.creado_ms, org?.zona_horaria)}`}
+                  >
+                    Comprobante
+                  </Boton>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
       </Tarjeta>
+
+      {contexto?.rol !== 'bodeguero' ? (
+        <Tarjeta className="ficha__bloque" aria-labelledby="ficha-documentos">
+          <h2 id="ficha-documentos" className="mas__subtitulo">
+            Documentos
+          </h2>
+          <p className="pagina__apoyo">Se generan con conexión, también de créditos ya pagados.</p>
+          <Boton variante="secundario" icono="file-check" onClick={() => setDocumentos(true)}>
+            Estado de cuenta y paz y salvo
+          </Boton>
+        </Tarjeta>
+      ) : null}
 
       <Tarjeta className="ficha__bloque" aria-labelledby="ficha-novedades">
         <h2 id="ficha-novedades" className="mas__subtitulo">
@@ -198,6 +226,12 @@ export function PaginaCliente() {
         </Boton>
       </Tarjeta>
 
+      {comprobante ? (
+        <HojaComprobante grupoId={comprobante} onCerrar={() => setComprobante(null)} />
+      ) : null}
+      {documentos ? (
+        <HojaDocumentos clienteId={c.id} nombre={nombre} onCerrar={() => setDocumentos(false)} />
+      ) : null}
       {oficina ? <HojaPagoOficina fila={fila} onCerrar={() => setOficina(false)} /> : null}
       {cobrando ? <HojaCobro fila={fila} onCerrar={() => setCobrando(false)} /> : null}
       {novedad ? (

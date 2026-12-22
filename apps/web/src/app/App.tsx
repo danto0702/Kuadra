@@ -17,6 +17,7 @@ import { PantallaSelector } from '../pages/PantallaSelector';
 import { PantallaCrearPin } from '../pages/PantallaCrearPin';
 import { PaginaVerificacion } from '../pages/PaginaVerificacion';
 import { PaginaMapa } from '../pages/PaginaMapa';
+import { PaginaReportes } from '../pages/PaginaReportes';
 
 export function App() {
   const { fase } = useApp();
@@ -38,17 +39,7 @@ export function App() {
         <Route path="gastos" element={<PaginaGastos />} />
         <Route path="mapa" element={<PaginaMapa />} />
         <Route path="verificacion" element={<PaginaVerificacion />} />
-        <Route
-          path="reportes"
-          element={
-            <PaginaPendiente
-              titulo="Reportes"
-              icono="chart"
-              etapa={7}
-              frase="Aquí consultarás indicadores de tu cartera y exportarás tu información."
-            />
-          }
-        />
+        <Route path="reportes" element={<PaginaReportes />} />
         <Route
           path="configuracion"
           element={

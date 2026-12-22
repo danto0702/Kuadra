@@ -20,7 +20,7 @@ export const DESTINOS_SECUNDARIOS: Destino[] = [
   { ruta: '/mapa', etiqueta: 'Mapa', icono: 'map' },
   { ruta: '/gastos', etiqueta: 'Gastos', icono: 'doc' },
   { ruta: '/verificacion', etiqueta: 'Verificación', icono: 'check', soloGestion: true },
-  { ruta: '/reportes', etiqueta: 'Reportes', icono: 'chart' },
+  { ruta: '/reportes', etiqueta: 'Reportes', icono: 'chart', soloGestion: true },
   { ruta: '/configuracion', etiqueta: 'Configuración', icono: 'lock' },
 ];
 

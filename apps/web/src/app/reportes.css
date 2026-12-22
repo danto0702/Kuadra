@@ -1,0 +1,330 @@
+/* ---------- Reportes ---------- */
+.filtros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.filtros .campo,
+.filtros .campo__entrada,
+.fechas .campo,
+.fechas .campo__entrada {
+  min-width: 0;
+  width: 100%;
+}
+.filtros .campo__entrada {
+  padding: 0 8px;
+}
+@media (min-width: 1024px) {
+  .filtros {
+    grid-template-columns: repeat(4, minmax(0, 260px));
+  }
+}
+.reportes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.reportes[aria-busy='true'] {
+  opacity: 0.6;
+}
+.reportes__bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.reportes__subsubtitulo {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: var(--borde) solid var(--line);
+  border-radius: 16px;
+  min-width: 0;
+}
+.kpi__titulo {
+  font-family: var(--font-texto);
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.kpi__valor {
+  font-family: var(--font-titulo);
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.kpi__nota {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.datos {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.datos dt {
+  color: var(--muted);
+}
+.datos dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.datos--riesgo {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.datos__par {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+/* ---------- Gráfica de recaudo ---------- */
+.grafica {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.grafica > .boton {
+  align-self: flex-start;
+}
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+}
+.leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.leyenda__barra {
+  width: 12px;
+  height: 14px;
+  border-radius: 4px 4px 0 0;
+  background: #a87400;
+}
+.leyenda__linea {
+  width: 18px;
+  border-top: 2px solid var(--muted);
+}
+.grafica__marco {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 4px 6px;
+  padding-top: 8px;
+}
+.grafica__eje {
+  position: relative;
+  height: 200px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.grafica__eje span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+.grafica__area {
+  position: relative;
+  height: 200px;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.grafica__rejilla {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.grafica__columnas {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 2px;
+}
+.grafica__columna {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.grafica__columna--activa {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.grafica__barra,
+.grafica__esperado {
+  position: absolute;
+  left: 50%;
+  width: min(100%, 24px);
+  transform: translateX(-50%);
+}
+.grafica__barra {
+  bottom: 0;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: #a87400;
+}
+.grafica__esperado {
+  border-top: 2px solid var(--muted);
+  margin-bottom: -1px;
+}
+.grafica__globo {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: var(--borde) solid var(--ink);
+  border-radius: 10px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.grafica__fechas {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* ---------- Envejecimiento ---------- */
+.aging {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.aging__fila {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.aging__nombre {
+  font-weight: 600;
+}
+.aging__pista {
+  flex: 1 0 100%;
+  height: 14px;
+}
+.aging__barra {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+}
+
+/* ---------- Tablas ---------- */
+.tabla-contenedor {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.tabla th,
+.tabla td {
+  padding: 8px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--line-2);
+}
+.tabla th:first-child {
+  text-align: left;
+}
+.tabla--serie {
+  font-size: 0.85rem;
+}
+.tabla__apoyo {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.tabla__orden {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rutas-tarjetas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.rutas-tarjeta {
+  padding: 14px;
+  border: var(--borde) solid var(--line);
+  border-radius: 16px;
+}
+
+/* ---------- Exportar ---------- */
+.conjuntos {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.conjuntos__opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.conjuntos__opcion input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.fechas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+.exportar__estado {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.exportar__estado:empty {
+  display: none;
+}
+.hoja__cuerpo > .banner {
+  font-size: 0.9rem;
+}

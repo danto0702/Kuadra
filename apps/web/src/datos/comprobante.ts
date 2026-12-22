@@ -13,6 +13,8 @@ export interface ParteComprobante {
   monto: number;
   banco?: string | null;
   referencia?: string | null;
+  /** Solo para digitales; si no se dice, se asume que falta verificar. */
+  porVerificar?: boolean;
 }
 
 export interface DatosComprobante {
@@ -23,6 +25,10 @@ export interface DatosComprobante {
   zonaHoraria?: string;
   partes: ParteComprobante[];
   saldoNuevo: number;
+  /** Número corto del comprobante. */
+  numero?: string;
+  /** Rótulo del saldo (p. ej. "Saldo a la fecha de emisión"). */
+  saldoEtiqueta?: string;
 }
 
 export function fechaHoraLegible(iso: string, zona = 'America/Bogota'): string {
@@ -45,6 +51,7 @@ export function fechaHoraLegible(iso: string, zona = 'America/Bogota'): string {
 export function textoComprobante(d: DatosComprobante): string {
   const lineas = [
     `Comprobante de pago - ${d.negocio}`,
+    ...(d.numero ? [`N.º ${d.numero}`] : []),
     `Cliente: ${d.cliente}`,
     `Fecha: ${fechaHoraLegible(d.fecha, d.zonaHoraria)}`,
   ];
@@ -55,12 +62,14 @@ export function textoComprobante(d: DatosComprobante): string {
       const detalle = [p.banco, p.referencia ? `ref. ${p.referencia}` : null]
         .filter(Boolean)
         .join(', ');
-      lineas.push(`Digital: ${pesosTxt(p.monto)} - Por verificar${detalle ? ` (${detalle})` : ''}`);
+      const estado = p.porVerificar === false ? '' : ' - Por verificar';
+      lineas.push(`Digital: ${pesosTxt(p.monto)}${estado}${detalle ? ` (${detalle})` : ''}`);
     }
   }
   const total = d.partes.reduce((s, p) => s + p.monto, 0);
   lineas.push(`Total recibido: ${pesosTxt(total)}`);
-  lineas.push(`Nuevo saldo: ${pesosTxt(d.saldoNuevo)}`);
+  lineas.push(`${d.saldoEtiqueta ?? 'Nuevo saldo'}: ${pesosTxt(d.saldoNuevo)}`);
+  lineas.push('Este comprobante no es una factura electrónica.');
   lineas.push('Gracias por tu pago.');
   return lineas.join('\n');
 }

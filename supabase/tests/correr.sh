@@ -42,9 +42,10 @@ SALIDA3="$(mktemp)"
 SALIDA4="$(mktemp)"
 SALIDA5="$(mktemp)"
 SALIDA6="$(mktemp)"
+SALIDA7="$(mktemp)"
 detener() {
   como_pg "$PGBIN/pg_ctl" -D "$DIR" -m fast stop >/dev/null 2>&1 || true
-  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6"
+  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7"
 }
 trap detener EXIT
 
@@ -52,15 +53,15 @@ como_pg "$PGBIN/initdb" -D "$DIR" -U postgres -A trust -E UTF8 --no-locale >/dev
 como_pg "$PGBIN/pg_ctl" -D "$DIR" -o "-p $PUERTO -k $DIR -c listen_addresses=''" -l "$DIR/servidor.log" -w start >/dev/null
 
 psql_() { "$PGBIN/psql" -X -q -h "$DIR" -p "$PUERTO" "$@"; }
-BASES="kuadra_test kuadra_test2 kuadra_test3 kuadra_test4 kuadra_test5 kuadra_test6"
+BASES="kuadra_test kuadra_test2 kuadra_test3 kuadra_test4 kuadra_test5 kuadra_test6 kuadra_test7"
 for BD in $BASES; do
   psql_ -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database $BD" >/dev/null
 done
 echo "PostgreSQL $("$PGBIN/postgres" --version | awk '{print $3}') en el puerto $PUERTO"
 
 # Las migraciones se aplican con un rol sin superusuario ni BYPASSRLS (propietario del schema).
-# Seis bases: kuadra_test (etapa 1), _test2 (2B), _test3 (3A), _test4 (etapa 4), _test5 (etapa 5) y
-# _test6 (etapa 6), cada una con dos pasadas (idempotencia).
+# Siete bases: kuadra_test (etapa 1), _test2 (2B), _test3 (3A), _test4 (etapa 4), _test5 (etapa 5),
+# _test6 (etapa 6) y _test7 (etapa 7), cada una con dos pasadas (idempotencia).
 for BD in $BASES; do
   echo "== Stub de Supabase ($BD)"
   psql_ -U postgres -d "$BD" -v ON_ERROR_STOP=1 -f "$AQUI/stub_supabase.sql" >/dev/null
@@ -93,8 +94,11 @@ cat "$SALIDA5"
 echo "== Pruebas etapa 6"
 psql_ -U postgres -d kuadra_test6 -f "$AQUI/kuadra_test_etapa6.sql" >"$SALIDA6" 2>&1 || true
 cat "$SALIDA6"
+echo "== Pruebas etapa 7"
+psql_ -U postgres -d kuadra_test7 -f "$AQUI/kuadra_test_etapa7.sql" >"$SALIDA7" 2>&1 || true
+cat "$SALIDA7"
 
-for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6"; do
+for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7"; do
   if grep -Eq 'ERROR|FAIL' "$S"; then
     echo "RESULTADO: FALLO" >&2
     exit 1

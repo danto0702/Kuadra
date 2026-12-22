@@ -2,13 +2,13 @@
 
 Kuadra es un SaaS de seguimiento a cobranzas (créditos y ventas a crédito) para cobradores y organizaciones. Es una PWA que funciona primero en el celular (Android e iOS) y también en computador, pensada para trabajar sin conexión.
 
-Estado: **etapas 0 a 3 listas**; la **etapa 4** (verificación, pagos de oficina y comprobantes) está lista y pendiente de aplicar en el servidor. Plan completo en [`docs/PLAN.md`](docs/PLAN.md) y diseño en [`docs/DISENO.md`](docs/DISENO.md).
+Estado: **etapas 0 a 7 hechas** y desplegadas en el servidor; sigue la 8 (planes, suscripciones y administración de la plataforma). Plan completo en [`docs/PLAN.md`](docs/PLAN.md) y diseño en [`docs/DISENO.md`](docs/DISENO.md).
 
 ## Estructura
 
 - `apps/web`: PWA React 19 + TypeScript + Vite (app del cobrador y panel administrativo).
 - `packages/dominio` (`@kuadra/dominio`): lógica pura compartida (dinero en pesos enteros, UUID v7).
-- `supabase/`: migraciones y políticas (llegan en la etapa 1).
+- `supabase/`: migraciones y políticas RLS, funciones y pruebas.
 - `docs/`: plan, diseño, especificación y capturas.
 
 ## App del cobrador (etapa 3)
@@ -31,13 +31,20 @@ Las pruebas de extremo a extremo (`apps/web/e2e`) recorren una jornada completa 
 
 ## Caja (etapa 5)
 
-Apertura, entregas parciales, precierre sin señal, arqueo ciego, cierre con tratamiento de la diferencia y cuenta del cobrador. Reglas en [`docs/CAJA.md`](docs/CAJA.md). Lista, pendiente de aplicar en el servidor.
+Apertura, entregas parciales, precierre sin señal, arqueo ciego, cierre con tratamiento de la diferencia y cuenta del cobrador. Reglas en [`docs/CAJA.md`](docs/CAJA.md).
 
 En la demostración, `/?demo=1&rol=cobrador` entra como cobrador y `&ciego=1` activa el arqueo ciego. `CAPTURAS=1 npm run e2e` regenera `docs/capturas/etapa5-*.png`.
 
 ## Mapa y orden de ruta (etapa 6)
 
-`/mapa` (todos los roles): paradas de hoy sobre un mapa (MapLibre + OpenFreeMap), orden manual o por cercanía y ubicación de clientes, también sin señal. El orden se refleja en "Ruta". Reglas, límites y privacidad en [`docs/RECORRIDO.md`](docs/RECORRIDO.md). Lista, pendiente de aplicar en el servidor.
+`/mapa` (todos los roles): paradas de hoy sobre un mapa (MapLibre + OpenFreeMap), orden manual o por cercanía y ubicación de clientes, también sin señal. El orden se refleja en "Ruta". Reglas, límites y privacidad en [`docs/RECORRIDO.md`](docs/RECORRIDO.md).
+
+## Reportes, exportación y comprobantes (etapa 7)
+
+- `/reportes` (administrador y supervisor): recaudo, efectividad, resultado estimado, cartera en riesgo, saldo por días de atraso y comparación por ruta. Exportación a Excel, CSV y PDF.
+- Comprobante de pago por WhatsApp o PDF desde el cobro, "Cobros" y la ficha del cliente, también sin señal. Estado de cuenta y paz y salvo en PDF desde la ficha, con conexión.
+
+Definiciones, permisos y formatos en [`docs/REPORTES.md`](docs/REPORTES.md).
 
 ## Requisitos
 

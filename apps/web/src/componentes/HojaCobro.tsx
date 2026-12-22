@@ -18,7 +18,10 @@ import { saldoDe } from '../datos/saldo';
 import type { CuentaDestino, PagoLocal } from '../datos/tipos';
 import { obtenerUbicacion } from '../datos/ubicacion';
 import { Boton, Hoja, Icono, CampoTexto, TecladoNumerico } from '../ui';
+import { AccionesPdf } from './AccionesPdf';
 import { PantallaQr } from './PantallaQr';
+import { useModuloPdf } from './useModuloPdf';
+import { cargarRecibo, numeroComprobante } from '../datos/recibo';
 
 type Metodo = 'efectivo' | 'digital' | 'mixto';
 type Editando = 'total' | 'efectivo' | null;
@@ -415,7 +418,11 @@ function Exito({
     [resultado.grupo],
   ) as PagoLocal[] | undefined;
 
+  // El generador de PDF y los datos quedan listos antes del toque de "Compartir".
+  const { pdf } = useModuloPdf();
+  const recibo = useLiveQuery(() => cargarRecibo(db, resultado.grupo), [db, resultado.grupo]);
   const texto = textoComprobante({
+    numero: numeroComprobante(resultado.grupo),
     negocio,
     cliente: nombre,
     fecha: resultado.creadoIso,
@@ -508,6 +515,13 @@ function Exito({
           <Icono id="whatsapp" />
           <span>Enviar comprobante por WhatsApp</span>
         </a>
+        {recibo === null ? null : (
+          <AccionesPdf
+            generar={pdf && recibo ? () => pdf.pdfRecibo(recibo.pdf) : null}
+            nombre={recibo?.nombreArchivo ?? 'comprobante.pdf'}
+            texto="comprobante"
+          />
+        )}
         {puedeDeshacer ? (
           <Boton variante="secundario" onClick={() => void deshacer()} cargando={ocupado}>
             {pidiendoMotivo ? 'Confirmar y deshacer' : 'Deshacer'}

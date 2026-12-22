@@ -1,4 +1,6 @@
 import { asignarAbono, diasMora, rangoAging, sumarDias } from '@kuadra/dominio';
+import { estadoCuentaDemo, exportarDemo, historialDemo, indicadoresDemo } from './reportesDemo';
+import type { ContextoReportes, DatosDemo, PagoRep } from './reportesDemo';
 import { CajaDemo } from './cajaDemo';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
@@ -108,6 +110,10 @@ export class ApiSimulada implements ApiKuadra {
     ubicacion_cliente: [],
   };
   private plan: PlanVisitas | null = null;
+  /** Historia ficticia que solo usan los reportes. */
+  private historia!: DatosDemo;
+  /** Registro de auditoría de las exportaciones. */
+  readonly auditoriaExportar: Fila[] = [];
   private planEn: string | null = null;
   /** Cuántas veces llegó cada `tabla:id` (aunque el servidor lo ignorara por duplicado). */
   readonly intentos = new Map<string, number>();
@@ -220,6 +226,125 @@ export class ApiSimulada implements ApiKuadra {
           cerrada_en: new Date(this.reloj.ahora() - 3_600_000).toISOString(),
         });
     }
+    this.historia = this.armarHistoria();
+  }
+
+  // ----------------------------------------------------------------- reportes
+  private armarHistoria(): DatosDemo {
+    const hoy = this.hoy();
+    const h = historialDemo(hoy, this.clientes, this.caja.rutas);
+    // Lo que las cuotas traen pagado sin un pago detrás: se le inventa su pago, en días pasados.
+    const conPago = new Map<string, number>();
+    for (const p of this.vigentes()) {
+      for (const a of this.asignaciones.get(p.id) ?? []) {
+        conPago.set(a.cuotaId, (conPago.get(a.cuotaId) ?? 0) + a.monto);
+      }
+    }
+    const creditos = new Map(this.creditos.map((c) => [c.id, c]));
+    let n = 0;
+    for (const q of this.cuotas) {
+      const monto = q.pagado - (conPago.get(q.id) ?? 0);
+      const credito = creditos.get(q.credito_id);
+      if (monto <= 0 || !credito) continue;
+      n += 1;
+      const fecha = q.vencimiento < hoy ? q.vencimiento : sumarDias(hoy, -1);
+      h.pagos.push({
+        id: idDet('0000f400', n),
+        credito_id: q.credito_id,
+        cliente_id: credito.cliente_id,
+        ruta_id: idRuta(1),
+        fecha,
+        instante: `${fecha}T16:00:00.000Z`,
+        metodo: 'efectivo',
+        cuenta_destino: null,
+        banco: null,
+        referencia: null,
+        monto,
+        verificacion: 'no_aplica',
+        anulado: false,
+        motivo: null,
+        origen: 'campo',
+      });
+    }
+    return h;
+  }
+
+  private contextoReportes(): ContextoReportes {
+    const h = this.historia;
+    const sesiones = new Map(this.caja.sesiones.map((s) => [s.id, s.fecha]));
+    const pagos: PagoRep[] = this.pagos.map((p) => {
+      const instantes = [p.client_created_at, p.synced_at]
+        .filter(Boolean)
+        .map((x) => Date.parse(String(x)));
+      const instante = new Date(
+        instantes.length ? Math.min(...instantes) : this.reloj.ahora(),
+      ).toISOString();
+      return {
+        id: p.id,
+        credito_id: p.credito_id,
+        cliente_id: String(p.cliente_id),
+        ruta_id: String(p.ruta_id),
+        fecha:
+          sesiones.get(String(p.sesion_caja_id)) ??
+          hoyISO(Date.parse(instante), this.org.zona_horaria),
+        instante,
+        metodo: String(p.metodo),
+        cuenta_destino: (p.cuenta_destino as string | null) ?? null,
+        banco: p.banco ?? null,
+        referencia: p.referencia ?? null,
+        monto: p.monto,
+        verificacion: p.estado_verificacion ?? 'no_aplica',
+        anulado: !!p.anulado_en,
+        motivo: (p.motivo_rechazo as string | undefined) ?? null,
+        origen: String(p.origen ?? 'campo'),
+      };
+    });
+    return {
+      orgId: ID_ORG,
+      orgNombre: this.org.nombre,
+      zona: this.org.zona_horaria,
+      rol: this.rol,
+      hoy: this.hoy(),
+      ahora: new Date(this.reloj.ahora()).toISOString(),
+      diasGracia: Number(this.org.config.dias_gracia ?? 0),
+      caja: this.caja,
+      clientes: [...this.clientes, ...h.clientes],
+      creditos: [
+        ...this.creditos.map((c) => {
+          const primera = this.cuotasDe(c.id)[0];
+          return {
+            id: c.id,
+            cliente_id: c.cliente_id,
+            ruta_id: c.ruta_id ?? idRuta(1),
+            fecha_inicio: primera ? sumarDias(primera.vencimiento, -1) : this.hoy(),
+            capital: c.capital ?? 0,
+            total: c.total ?? 0,
+          };
+        }),
+        ...h.creditos,
+      ],
+      cuotas: [...this.cuotas, ...h.cuotas],
+      pagos: [...h.pagos, ...pagos],
+      gastos: [
+        ...h.gastos,
+        ...this.caja.gastos.map((g) => {
+          const sesion = this.caja.sesiones.find((s) => s.id === g.sesion_caja_id);
+          return {
+            id: g.id,
+            ruta_id: sesion?.ruta_id ?? idRuta(1),
+            fecha: sesion?.fecha ?? this.hoy(),
+            categoria: g.categoria,
+            monto: g.monto,
+            nota: g.nota,
+            estado: g.rechazado
+              ? ('rechazado' as const)
+              : g.requiere_aprobacion && !g.aprobado_en
+                ? ('por_aprobar' as const)
+                : ('aprobado' as const),
+          };
+        }),
+      ],
+    };
   }
 
   // ---------------------------------------------------------------- semilla
@@ -725,6 +850,23 @@ export class ApiSimulada implements ApiKuadra {
       pago.anulado_en = new Date(this.reloj.ahora()).toISOString();
       this.revertir(pago);
       return null;
+    }
+    if (nombre === 'reporte_indicadores') {
+      if (args.p_org_id !== ID_ORG) throw new ErrorApi(403, 'Sin permiso', '42501');
+      return indicadoresDemo(this.contextoReportes(), args);
+    }
+    if (nombre === 'exportar_datos') {
+      const p = args.p as Fila;
+      if (p.org_id !== ID_ORG) throw new ErrorApi(403, 'Sin permiso', '42501');
+      const pagina = exportarDemo(this.contextoReportes(), p);
+      if (p.cursor === null || p.cursor === undefined) {
+        const { conjunto, desde, hasta, ruta_id } = p;
+        this.auditoriaExportar.push({ conjunto, desde, hasta, ruta_id });
+      }
+      return structuredClone(pagina);
+    }
+    if (nombre === 'estado_cuenta') {
+      return structuredClone(estadoCuentaDemo(this.contextoReportes(), args.p_cliente_id));
     }
     if (nombre === 'bandeja_verificacion') {
       if (this.rol !== 'admin' && this.rol !== 'supervisor') {

@@ -2,7 +2,7 @@
 
 Migraciones SQL, políticas RLS y funciones de base de datos de Kuadra de PascalIA.
 
-Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; la `20261222000700` es la etapa 4, pendiente de aplicar junto con la nueva versión de `kuadra-acceso`; ver `docs/PLAN.md`). La `20261222000900` es la etapa 6 (mapa y orden de ruta), también pendiente de aplicar. Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
+Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; la `20261222000700` es la etapa 4, pendiente de aplicar junto con la nueva versión de `kuadra-acceso`; ver `docs/PLAN.md`). La `20261222000900` es la etapa 6 (mapa y orden de ruta), también pendiente de aplicar. La `20261222001000` es la etapa 7 (indicadores, exportación y estado de cuenta), también pendiente de aplicar. Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
 
 ## Convenciones
 
@@ -27,6 +27,8 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 | `20261220000600_kuadra_acceso_y_ruta.sql`      | Etapa 3A: `crear_organizacion`, `mis_contextos`, `descargar_ruta`, tabla `intentos_acceso`, `acceso_preparar` y `acceso_registrar`; columnas `organizaciones.creada_por`, `perfiles.bloqueos_consecutivos` y `perfiles.sesiones_revocadas_en`. |
 
 `20261222000700_kuadra_verificacion.sql` (etapa 4): bandeja de verificación, `registrar_pago_oficina`, `novedades_ruta`, `descargar_ruta` ampliada, bucket `kuadra-comprobantes` y sus dos políticas en `storage.objects`. Contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa4.sql` (base `kuadra_test4`).
+
+`20261222001000_kuadra_reportes.sql` (etapa 7): `reporte_indicadores`, `exportar_datos`, `estado_cuenta` y sus índices. Definiciones en `docs/REPORTES.md`, contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa7.sql` (base `kuadra_test7`).
 
 ## Modelo
 
@@ -99,6 +101,16 @@ Un `AFTER INSERT` en `pagos` llama a `kuadra.asignar_pago(pago_id)`: bloquea las
 ### Permisos
 
 `EXECUTE` para `authenticated`: `crear_credito`, `renovar_credito`, `reaplicar_sobrantes`. Internas (revocadas de `public`/`anon`/`authenticated`): `asignar_pago`, `crear_credito_interno`, `credito_coincide`, `reaplicar_sobrantes_interno`, `recalcular_estado_credito` y las funciones de trigger. Vistas con `SELECT` para `authenticated` (la RLS de las tablas base filtra por ruta).
+
+## Reportes, exportación y estado de cuenta (etapa 7)
+
+- `kuadra.reporte_indicadores(org, desde, hasta, ruta)`, `kuadra.exportar_datos(p jsonb)` y `kuadra.estado_cuenta(cliente)` son `SECURITY DEFINER` (saltan RLS): cada consulta filtra por `org_id` y por las rutas visibles. `EXECUTE` solo para `authenticated`.
+- Internas, sin `EXECUTE` para la API: `reporte_rutas(org, ruta)` (rutas sobre las que puede reportar quien llama; `42501` si no puede) y `reporte_saldos(...)` (saldos, mora y capital pendiente en bloque, mismas reglas que `saldos_credito`).
+- Las tres públicas fijan `jit = off`: el costo estimado dispara la compilación JIT, que añadía unos 500 ms a consultas de milisegundos.
+- `exportar_datos` es `volatile`: con `cursor` null inserta en `auditoria` una fila `exportar` (tabla `exportacion`; datos: conjunto, rango, ruta y rol, sin datos personales). El cursor lleva el id de esa fila y solo sirve a la misma persona, con la misma organización, conjunto y filtros, durante 24 horas: no se puede fabricar uno para exportar sin dejar rastro.
+- Índices nuevos: `pagos_compensacion_idx`, `creditos_export_idx`, `clientes_export_idx`.
+
+Rendimiento medido en PostgreSQL 16 local con 3.000 créditos, 90.000 cuotas y 40.000 pagos (no forma parte de la suite): indicadores de 30 o 366 días, unos 0,3–0,4 s (supervisor con 3 de 10 rutas, 0,1 s); estado de cuenta, menos de 10 ms; la página más lenta de una exportación de 2.000 filas, 0,35 s (cierres).
 
 ## Acceso, contextos y descarga de ruta (etapa 3A)
 
@@ -183,7 +195,7 @@ Reglas transversales:
 npm run test:db
 ```
 
-`supabase/tests/correr.sh` crea un cluster PostgreSQL temporal (puerto 54329; define `PGBIN`, `KUADRA_PG_DIR` o `KUADRA_PG_PUERTO` si hace falta), carga `stub_supabase.sql` (roles `anon`/`authenticated`/`service_role`, `auth.users`, `auth.uid()`, `auth.jwt()`), aplica las migraciones **dos veces** (prueba de idempotencia) con un rol propietario sin superusuario, y ejecuta `kuadra_test.sql` (etapa 1, en la base `kuadra_test`, con solo el trigger de asignación automática desactivado porque esas pruebas asignan a mano), `kuadra_test_etapa2.sql` (etapa 2B, base `kuadra_test2`, todos los triggers activos) y `kuadra_test_etapa3.sql` (etapa 3A, base `kuadra_test3`). Termina con código distinto de cero si alguna prueba falla. Si corre como root usa el usuario `postgres` para `initdb`. No forma parte de `npm run check` (necesita PostgreSQL instalado).
+`supabase/tests/correr.sh` crea un cluster PostgreSQL temporal (puerto 54329; define `PGBIN`, `KUADRA_PG_DIR` o `KUADRA_PG_PUERTO` si hace falta), carga `stub_supabase.sql` (roles `anon`/`authenticated`/`service_role`, `auth.users`, `auth.uid()`, `auth.jwt()`), aplica las migraciones **dos veces** (prueba de idempotencia) con un rol propietario sin superusuario, y ejecuta `kuadra_test.sql` (etapa 1, en la base `kuadra_test`, con solo el trigger de asignación automática desactivado porque esas pruebas asignan a mano), `kuadra_test_etapa2.sql` (etapa 2B, base `kuadra_test2`, todos los triggers activos), `kuadra_test_etapa3.sql` (etapa 3A, base `kuadra_test3`) y las de las etapas 4 a 7 (`kuadra_test_etapa4.sql` a `kuadra_test_etapa7.sql`, bases `kuadra_test4` a `kuadra_test7`). Termina con código distinto de cero si alguna prueba falla. Si corre como root usa el usuario `postgres` para `initdb`. No forma parte de `npm run check` (necesita PostgreSQL instalado).
 
 ## Despliegue en Supabase
 

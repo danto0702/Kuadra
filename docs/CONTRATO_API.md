@@ -126,3 +126,20 @@ plan_visitas = { "orden": [cliente_id], "base": { "nombre", "lat", "lng" } | nul
 | `fijar_ubicacion_cliente(p_cliente_id, p_lat, p_lng)` | admin, supervisor; cobrador asignado solo si el cliente no tiene ubicación | idempotente con las mismas coordenadas; cobrador sobre un cliente ya ubicado: `42501` |
 
 **Cola del teléfono.** `plan_ruta` y `ubicacion_cliente` van por RPC, después de todo lo demás. Solo queda pendiente el último plan (y la última ubicación por cliente). Un rechazo no queda como registro rechazado: se descarta y se avisa en la página del mapa. `PGRST202` (función inexistente) se reintenta.
+
+## Etapa 7: indicadores, exportación y estado de cuenta (migración `20261222001000`)
+
+Definiciones, formatos de salida y columnas de cada conjunto en [`REPORTES.md`](REPORTES.md).
+
+| RPC (schema `kuadra`) | Quién | Devuelve / efecto |
+|---|---|---|
+| `reporte_indicadores(p_org_id, p_desde, p_hasta, p_ruta_id = null)` | admin (toda la organización), supervisor (sus rutas) | `{desde, hasta, hoy, periodo, cartera, serie, rutas}` |
+| `exportar_datos(p)` | admin, supervisor (sus rutas) | `p = {org_id, conjunto, desde?, hasta?, ruta_id?, cursor?, limite?}` → `{conjunto, filas, siguiente}`; con `cursor` null deja auditoría |
+| `estado_cuenta(p_cliente_id)` | admin; supervisor y cobrador si el cliente es de su ruta | `{org, emitido_en, cliente, creditos}` |
+
+Precisiones:
+
+- **Errores**: `42501` sin permiso, ruta no visible o cliente no disponible; `22023` rango, fecha, conjunto, límite o cursor no válidos.
+- **Indicadores**: el periodo y la `serie` terminan en `hoy` aunque `p_hasta` sea posterior (`hasta` devuelve lo pedido); si `p_desde` es futuro, `serie` va vacía y el periodo en cero. `intereses`, `num_pagos`, `efectivo` y `digital` no cuentan las compensaciones. Un supervisor sin rutas recibe ceros y `rutas` vacía.
+- **Exportación**: se pide la siguiente página repitiendo los mismos `org_id`, `conjunto`, `desde`, `hasta` y `ruta_id` con `cursor = siguiente`. El cursor es opaco, personal y vale 24 horas; después hay que empezar de nuevo. `limite` puede cambiar entre páginas. `hora` de un pago es `HH:MM` en la zona de la organización. `cartera` y `cuotas` incluyen créditos en cualquier estado.
+- **Estado de cuenta**: `pagos` de cada crédito incluye anulados, rechazados (marcados en `estado`) y compensaciones; solo los `vigente` suman y solo ellos generan comprobante. Solo aparecen créditos de rutas visibles para quien consulta.
