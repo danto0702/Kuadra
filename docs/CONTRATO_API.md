@@ -17,20 +17,21 @@ Entrada `{ "usuario": "jperez", "pin": "123456" }`.
 La sesión resultante se refresca con el cliente normal de Supabase (`refresh_token`).
 
 ### `POST /functions/v1/kuadra-usuarios` (requiere JWT de admin de la org)
-- `{ "accion": "crear", "org_id", "usuario", "nombre", "telefono?", "rol": "cobrador|supervisor|bodeguero|admin", "pin" }` → `{ "perfil_id" }`. Si el usuario ya existe (otra org), solo agrega la membresía (el PIN no cambia).
+- `{ "accion": "crear", "org_id", "usuario", "nombre", "telefono?", "rol": "cobrador|supervisor|bodeguero|admin", "pin" }` → `{ "perfil_id", "existente" }`. Si el usuario ya existe (otra org), solo agrega la membresía (el PIN y el nombre no cambian) y `existente` es `true`; si se creó, `false`. No se devuelve ningún otro dato de la persona.
 - `{ "accion": "cambiar_pin", "org_id", "perfil_id", "pin" }` admin de una org donde la persona es miembro; o la propia persona con `{ "accion": "cambiar_pin", "pin_actual", "pin" }`.
 - `{ "accion": "cerrar_sesiones", "org_id", "perfil_id" }` → revoca refresh tokens (pérdida o robo del celular).
+- En solo lectura, `crear` responde 402 `{ "error": "suscripcion_vencida", "mensaje" }` sin crear cuentas. Cambiar PIN y cerrar sesiones siguen funcionando.
 
 ### RPC `kuadra.crear_organizacion(p_nombre text, p_usuario text, p_nombre_persona text)` → uuid
-Para el dueño autenticado (alta normal por correo en Supabase Auth): crea organización, su perfil (si no existe) y membresía admin.
+Desde la etapa 8 **no está disponible para `authenticated`** (solo `service_role` y uso interno). Las empresas se crean activando una solicitud (ver la etapa 8).
 
 ### Entrada con correo (dueños y administradores)
-`supabase.auth.signInWithPassword` con la clave publicable. Luego la app lee su fila en `kuadra.perfiles` y `mis_contextos()`: usuario suspendido o sin membresías activas → mensaje `cuenta_desactivada`; sin perfil → cuenta sin empresa. Después pide un PIN local de 6 dígitos que solo desbloquea ese dispositivo (no se envía al servidor). No hay registro de cuentas nuevas (etapa 8).
+`supabase.auth.signInWithPassword` con la clave publicable. Luego la app lee su fila en `kuadra.perfiles` y `mis_contextos()`: usuario suspendido o sin membresías activas → mensaje `cuenta_desactivada`; sin perfil → cuenta sin empresa. Después pide un PIN local de 6 dígitos que solo desbloquea ese dispositivo (no se envía al servidor). No hay registro libre de cuentas: las nuevas salen de un enlace de activación (etapa 8).
 
 ## Lectura
 
 ### RPC `kuadra.mis_contextos()` → jsonb
-`[{ "org_id", "org_nombre", "rol", "config", "rutas": [{ "id", "nombre", "cobrador_id" }] }]`
+`[{ "org_id", "org_nombre", "rol", "config", "rutas": [{ "id", "nombre", "cobrador_id" }], "suscripcion" }]` (`suscripcion`: ver la etapa 8)
 
 ### RPC `kuadra.descargar_ruta(p_ruta_id uuid)` → jsonb
 ```
@@ -143,3 +144,67 @@ Precisiones:
 - **Indicadores**: el periodo y la `serie` terminan en `hoy` aunque `p_hasta` sea posterior (`hasta` devuelve lo pedido); si `p_desde` es futuro, `serie` va vacía y el periodo en cero. `intereses`, `num_pagos`, `efectivo` y `digital` no cuentan las compensaciones. Un supervisor sin rutas recibe ceros y `rutas` vacía.
 - **Exportación**: se pide la siguiente página repitiendo los mismos `org_id`, `conjunto`, `desde`, `hasta` y `ruta_id` con `cursor = siguiente`. El cursor es opaco, personal y vale 24 horas; después hay que empezar de nuevo. `limite` puede cambiar entre páginas. `hora` de un pago es `HH:MM` en la zona de la organización. `cartera` y `cuotas` incluyen créditos en cualquier estado.
 - **Estado de cuenta**: `pagos` de cada crédito incluye anulados, rechazados (marcados en `estado`) y compensaciones; solo los `vigente` suman y solo ellos generan comprobante. Solo aparecen créditos de rutas visibles para quien consulta.
+
+## Etapa 8: planes, suscripciones y plataforma (migración `20261222001100`)
+
+El contrato (planes, estados, pagos, alta, RPC y función `kuadra-registro`) está en [`SUSCRIPCIONES.md`](SUSCRIPCIONES.md). Aquí van las formas que ese documento no fija.
+
+**Errores.** `KU402` suscripción vencida (la cola se pausa y conserva todo; nunca se marca rechazado). `KU403` límite de rutas. `42501` sin permiso. `22023` dato no válido. `55000` el estado no admite la acción (pago pendiente, pago ya resuelto, no es el último confirmado). `23505` mismo `id` con otros datos o usuario en uso. `P0002` enlace de activación no válido.
+
+`descargar_ruta` y `mis_contextos` agregan `suscripcion`.
+
+**Solo lectura.** Se comprueba por sentencia después de la RLS; un reintento `on conflict do nothing` de algo ya guardado no falla. Además de lo que dice el contrato, se bloquea borrar referencias.
+
+**Fechas.** `solo_lectura_desde = vigente_hasta + 6`. Un periodo pagado termina un mes o un año después de empezar, menos un día; si el mes de destino no tiene ese día, termina el último día del mes (31-ene → 28-feb, y el siguiente es marzo completo).
+
+**Cambio con periodo vigente** (regla en `SUSCRIPCIONES.md`). `calcular_precio` devuelve `{total, base, adicionales, credito, pactado, desde, hasta}`, calculado con las mismas funciones que la confirmación. Si `credito >= base + adicionales`, `reportar_pago_suscripcion` responde `55000` "Escríbenos para hacer este cambio". El crédito queda guardado en el pago y se respeta aunque se confirme días después; si entre reportar y confirmar hubo otro pago, una anulación o un ajuste y el pago es (o pasó a ser) un cambio, confirmar da `55000`: se rechaza y se reporta de nuevo. Un periodo no genera crédito más allá de la vigencia actual ni del inicio de un pago posterior.
+
+**Rutas.** El límite de una suscripción pagada es `rutas_plan + rutas_adicionales`; `rutas_plan` se copia al confirmar el pago y al cambiar de plan con `plataforma_ajustar_suscripcion`. En solo lectura una ruta solo se puede desactivar (`activa` de verdadero a falso, sin nada más en la sentencia).
+
+**Administradores.** Toda empresa conserva al menos un administrador activo: quitar el rol, desactivar o borrar al último responde `55000` "La empresa debe tener al menos un administrador activo" (también para `service_role`).
+
+**Precio pactado.** Aplica solo al plan que tenía la suscripción al pactarlo, hasta la fecha límite inclusive; anual = 10 veces. Requiere valor y fecha; ambos en `null` lo quitan.
+
+| Forma | Campos |
+|---|---|
+| plan | `codigo, nombre, descripcion, rutas_incluidas, precio_mensual, precio_anual, precio_ruta_adicional, soporte_prioritario, ayuda_inicial, recomendado, activo, orden` (en `registro_planes`, sin `activo`) |
+| pago (empresa) | `id, org_id, estado, monto, medio, referencia, plan_codigo, ciclo, rutas_adicionales, reportado_en, resuelto_en, motivo, periodo_desde, periodo_hasta, credito, cambio` |
+| pago (plataforma) | los anteriores más `reportado_por, resuelto_por`; `plataforma_pagos` agrega `org_nombre` |
+| `ajustes` | `{instrucciones_pago, contacto_whatsapp, contacto_correo}` (cadenas; vacías si no se han fijado) |
+
+| RPC | Devuelve |
+|---|---|
+| `reportar_pago_suscripcion(p)`, `plataforma_registrar_pago(p)` | uuid del pago (`p.id`). `medio` y `referencia` son obligatorios al reportar |
+| `plataforma_resolver_pago`, `solicitar_servicio`, `plataforma_servicio`, `plataforma_guardar_servicio`, `plataforma_descartar_solicitud` | nada |
+| `plataforma_ajustar_suscripcion(p)`, `plataforma_suspender(...)` | el objeto `suscripcion` |
+| `plataforma_guardar_plan(p)` | el plan; `plataforma_planes()` la lista |
+| `plataforma_guardar_ajustes(p)`, `plataforma_ajustes_ver()` | `ajustes` |
+| `plataforma_organizaciones(p_busqueda = null, p_estado = null, p_limite = 50, p_despues = null)` | `siguiente` es el `org_id` para pasar como `p_despues`, o `null`. `admin_correo` es el correo confirmado de quien creó la empresa |
+| `plataforma_organizacion(p_org_id)` | la fila más `pagos, servicios, eventos, precio_pactado, precio_pactado_hasta` |
+| `plataforma_solicitudes(p_estado = null)`, `plataforma_pagos(p_estado = null)` | listas (máximo 500). Cada solicitud trae `cuenta`: `ninguna`, `confirmada` o `sin_confirmar` |
+
+### `POST /functions/v1/kuadra-registro`
+
+Las acciones `enlace` y `enlace_clave` llevan `Authorization: Bearer <JWT de plataforma>`.
+
+| Acción | Respuesta | Errores |
+|---|---|---|
+| `planes` | `{planes, contacto: {whatsapp, correo}}` | |
+| `solicitar` (`rutas` y `plan` opcionales) | `{ok: true}` | 400, 429 (20 por IP al día) |
+| `enlace` | `{token, vence, correo}` | 401, 403, 409 `no_aplica` |
+| `consultar` | `{empresa, persona, correo, cuenta_existente, cuenta_confirmada}` | 410 `enlace_no_valido`, 429 (30 cada 10 min) |
+| `activar` | `{ok: true, correo}` | 400, 409 `cuenta_existente` / `usuario_ocupado`, 410, 429 (10 cada 10 min), 502 |
+| `enlace_clave` | `{token, vence, correo}` | 401, 403, 409 `cuenta_compartida` / `no_aplica` |
+| `cambiar_clave` | `{ok: true}` (`sesiones_cerradas: false` si no se pudieron cerrar) | 400, 409, 410, 429, 502 |
+
+`version_terminos`, `politica_version`: hasta 40 caracteres. Contraseña: 10 caracteres mínimo, 72 bytes máximo.
+
+## Varios créditos activos por cliente (migración `20261222001200`)
+
+Un cliente puede tener varios créditos activos. Un cobro que los cubre son **varios pagos con el mismo `grupo_pago_id`**, uno por crédito (y por método si es mixto). Cada parte va a un solo `credito_id` y se verifica, rechaza o anula por separado.
+
+**Referencia repetida.** La misma referencia y banco puede estar en varios pagos vigentes solo si comparten `grupo_pago_id`, cliente, cobrador, `sesion_caja_id`, `client_created_at` y origen, con **distinto crédito**. Cualquier otro caso sigue respondiendo `23505` (`pagos_referencia_uq`). La app debe enviar el mismo `client_created_at` en todas las partes. Una parte rechazada o anulada se puede volver a registrar con esos mismos datos.
+
+**Oficina.** `registrar_pago_oficina` acepta `grupo_pago_id` (opcional): una llamada por crédito, con `id` distinto, por la misma persona y dentro de 10 minutos.
+
+**Bandeja.** `cuota_esperada` suma, por cada crédito del cobro, lo que se debía en la cuota más antigua que tocó; `monto_distinto` compara el total del cobro contra esa suma. Las partes de un cobro no se marcan como referencia parecida entre sí, comparten la foto del comprobante (`foto_path` puede ser la de otra parte) y `muchos_digitales` cuenta cobros, no partes.

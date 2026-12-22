@@ -9,7 +9,7 @@ import {
 import { error, leerJson, responder } from '../_compartido/http.ts';
 import { parsearUsuarios, type Rol } from '../_compartido/validacion.ts';
 
-export type ResultadoInsercion = 'ok' | 'duplicado' | 'error';
+export type ResultadoInsercion = 'ok' | 'duplicado' | 'suscripcion_vencida' | 'error';
 
 export type DepsUsuarios = {
   pepper: string;
@@ -18,6 +18,8 @@ export type DepsUsuarios = {
   usuarioDeJwt(jwt: string): Promise<{ id: string } | null>;
   /** Membresia del perfil en la organizacion (cualquier rol); null si no es miembro. */
   membresia(orgId: string, perfilId: string): Promise<{ rol: Rol; activo: boolean } | null>;
+  /** true si la suscripcion de la organizacion esta vencida (solo lectura). */
+  soloLectura(orgId: string): Promise<boolean>;
   perfilPorUsuario(usuario: string): Promise<{ id: string } | null>;
   perfilPorId(id: string): Promise<{ id: string; usuario: string } | null>;
   crearAuth(correo: string, contrasena: string): Promise<{ id: string } | null>;
@@ -84,9 +86,10 @@ export async function manejarUsuarios(req: Request, deps: DepsUsuarios): Promise
       return error(403, 'prohibido', 'No tienes permiso para esta accion.', ch);
 
     if (accion.accion === 'crear') {
-      const perfilId = await crear(deps, yo.id, accion, ch);
-      if (perfilId instanceof Response) return perfilId;
-      return responder(200, { perfil_id: perfilId }, ch);
+      const creado = await crear(deps, yo.id, accion, ch);
+      if (creado instanceof Response) return creado;
+      // `existente`: la cuenta ya estaba (su PIN y su nombre no cambian); no se revela nada mas.
+      return responder(200, { perfil_id: creado.perfilId, existente: creado.existente }, ch);
     }
 
     // cambiar_pin / cerrar_sesiones sobre otro miembro de la organizacion
@@ -128,6 +131,8 @@ export async function manejarUsuarios(req: Request, deps: DepsUsuarios): Promise
   }
 }
 
+type Creado = { perfilId: string; existente: boolean };
+
 async function crear(
   deps: DepsUsuarios,
   actor: string,
@@ -140,7 +145,9 @@ async function crear(
     pin: string;
   },
   ch: Record<string, string>,
-): Promise<string | Response> {
+): Promise<Creado | Response> {
+  // Antes de tocar Auth; la base de datos lo vuelve a exigir al insertar la membresia (KU402).
+  if (await deps.soloLectura(a.org_id)) return suscripcionVencida(ch);
   let perfilId: string;
   const existente = await deps.perfilPorUsuario(a.usuario);
   if (existente) {
@@ -188,6 +195,15 @@ async function crear(
   return await agregarMembresia(deps, actor, a, perfilId, false, ch);
 }
 
+function suscripcionVencida(ch: Record<string, string>): Response {
+  return error(
+    402,
+    'suscripcion_vencida',
+    'La suscripción venció: renueva el plan en "Mi plan" para agregar personas.',
+    ch,
+  );
+}
+
 async function agregarMembresia(
   deps: DepsUsuarios,
   actor: string,
@@ -195,13 +211,14 @@ async function agregarMembresia(
   perfilId: string,
   nuevo: boolean,
   ch: Record<string, string>,
-): Promise<string | Response> {
+): Promise<Creado | Response> {
   const res = await deps.insertarMembresia(a.org_id, perfilId, a.rol);
   if (res !== 'ok') {
     if (nuevo) {
       await deps.borrarPerfil(perfilId);
       await deps.borrarAuth(perfilId);
     }
+    if (res === 'suscripcion_vencida') return suscripcionVencida(ch);
     if (res === 'duplicado')
       return error(409, 'ya_miembro', 'La persona ya es miembro de la organizacion.', ch);
     return error(500, 'interno', 'Error interno.', ch);
@@ -210,7 +227,7 @@ async function agregarMembresia(
     rol: a.rol,
     perfil_nuevo: nuevo,
   });
-  return perfilId;
+  return { perfilId, existente: !nuevo };
 }
 
 async function cambiarPinPropio(

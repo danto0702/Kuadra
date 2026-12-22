@@ -43,9 +43,10 @@ SALIDA4="$(mktemp)"
 SALIDA5="$(mktemp)"
 SALIDA6="$(mktemp)"
 SALIDA7="$(mktemp)"
+SALIDA8="$(mktemp)"
 detener() {
   como_pg "$PGBIN/pg_ctl" -D "$DIR" -m fast stop >/dev/null 2>&1 || true
-  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7"
+  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8"
 }
 trap detener EXIT
 
@@ -53,21 +54,26 @@ como_pg "$PGBIN/initdb" -D "$DIR" -U postgres -A trust -E UTF8 --no-locale >/dev
 como_pg "$PGBIN/pg_ctl" -D "$DIR" -o "-p $PUERTO -k $DIR -c listen_addresses=''" -l "$DIR/servidor.log" -w start >/dev/null
 
 psql_() { "$PGBIN/psql" -X -q -h "$DIR" -p "$PUERTO" "$@"; }
-BASES="kuadra_test kuadra_test2 kuadra_test3 kuadra_test4 kuadra_test5 kuadra_test6 kuadra_test7"
+BASES="kuadra_test kuadra_test2 kuadra_test3 kuadra_test4 kuadra_test5 kuadra_test6 kuadra_test7 kuadra_test8"
 for BD in $BASES; do
   psql_ -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database $BD" >/dev/null
 done
 echo "PostgreSQL $("$PGBIN/postgres" --version | awk '{print $3}') en el puerto $PUERTO"
 
 # Las migraciones se aplican con un rol sin superusuario ni BYPASSRLS (propietario del schema).
-# Siete bases: kuadra_test (etapa 1), _test2 (2B), _test3 (3A), _test4 (etapa 4), _test5 (etapa 5),
-# _test6 (etapa 6) y _test7 (etapa 7), cada una con dos pasadas (idempotencia).
+# Ocho bases: kuadra_test (etapa 1), _test2 (2B), _test3 (3A), _test4 (etapa 4), _test5 (etapa 5),
+# _test6 (etapa 6), _test7 (etapa 7) y _test8 (etapa 8), cada una con dos pasadas (idempotencia).
 for BD in $BASES; do
   echo "== Stub de Supabase ($BD)"
   psql_ -U postgres -d "$BD" -v ON_ERROR_STOP=1 -f "$AQUI/stub_supabase.sql" >/dev/null
   for pasada in 1 2; do
     for f in $(ls "$MIGRACIONES"/*.sql | sort); do
       echo "== Migracion $BD (pasada $pasada): $(basename "$f")"
+      # Organizacion anterior a la etapa 8: comprueba el relleno de suscripciones.
+      if [ "$BD" = kuadra_test8 ] && [ "$pasada" = 1 ] && [[ "$f" == *001100_* ]]; then
+        psql_ -U postgres -d "$BD" -v ON_ERROR_STOP=1 -c \
+          "insert into kuadra.organizaciones (id, nombre) values ('22000000-0000-0000-0000-000000000099', 'Anterior')" >/dev/null
+      fi
       psql_ -U kuadra_migrador -d "$BD" -v ON_ERROR_STOP=1 -f "$f" >/dev/null
     done
   done
@@ -97,8 +103,52 @@ cat "$SALIDA6"
 echo "== Pruebas etapa 7"
 psql_ -U postgres -d kuadra_test7 -f "$AQUI/kuadra_test_etapa7.sql" >"$SALIDA7" 2>&1 || true
 cat "$SALIDA7"
+echo "== Pruebas etapa 8"
+psql_ -U postgres -d kuadra_test8 -f "$AQUI/kuadra_test_etapa8.sql" >"$SALIDA8" 2>&1 || true
 
-for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7"; do
+# Concurrencia (dos sesiones reales): la primera deja la transaccion abierta; la segunda espera el
+# candado de la organizacion y debe fallar. Usa los datos que dejo kuadra_test_etapa8.sql.
+echo "== Concurrencia etapa 8" >>"$SALIDA8"
+carrera() { # $1 = sentencia de la sesion A; $2 = sentencia de la sesion B
+  psql_ -U postgres -d kuadra_test8 -v ON_ERROR_STOP=1 -c "begin; $1; select pg_sleep(1.5); commit;" >/dev/null 2>&1 &
+  local a=$!
+  sleep 0.5
+  psql_ -U postgres -d kuadra_test8 -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -c "$2" 2>&1 || true
+  wait "$a" || echo "FAIL - la sesion A de la carrera fallo"
+}
+comprobar() { # $1 = salida de la sesion B; $2 = SQLSTATE esperado; $3 = consulta que debe dar t; $4 = nombre
+  if grep -q "$2" <<<"$1" && [ "$(psql_ -U postgres -d kuadra_test8 -At -c "$3")" = "t" ]; then
+    echo "ok - $4" >>"$SALIDA8"
+  else
+    echo "FAIL - $4: $1" >>"$SALIDA8"
+  fi
+}
+R="$(carrera "insert into kuadra.rutas (org_id, nombre) values ('22000000-0000-0000-0000-000000000009', 'A')" \
+             "insert into kuadra.rutas (org_id, nombre) values ('22000000-0000-0000-0000-000000000009', 'B')")"
+comprobar "$R" KU403 "select count(*) = 3 from kuadra.rutas where org_id = '22000000-0000-0000-0000-000000000009' and activa" \
+  "(concurrencia) dos altas de ruta a la vez no superan el limite"
+R="$(carrera "select kuadra.registro_activar(repeat('c', 64), '11000000-0000-0000-0000-000000000030', 'carrera.uno', 'Carrera', 'v1')" \
+             "select kuadra.registro_activar(repeat('c', 64), '11000000-0000-0000-0000-000000000030', 'carrera.uno', 'Carrera', 'v1')")"
+comprobar "$R" P0002 "select count(*) = 1 from kuadra.organizaciones where nombre = 'Empresa Carrera'" \
+  "(concurrencia) dos activaciones a la vez crean una sola empresa"
+# Dos administradores que se desactivan mutuamente a la vez (como la app: authenticated y RLS).
+desactivar() { # $1 = quien llama; $2 = a quien desactiva
+  echo "set local role authenticated; select set_config('request.jwt.claims', '{\"sub\":\"11000000-0000-0000-0000-0000000000$1\"}', true); update kuadra.membresias set activo = false where org_id = '22000000-0000-0000-0000-000000000014' and perfil_id = '11000000-0000-0000-0000-0000000000$2'"
+}
+R="$(carrera "$(desactivar 31 32)" "$(desactivar 32 31)")"
+comprobar "$R" 55000 "select count(*) = 1 from kuadra.membresias where org_id = '22000000-0000-0000-0000-000000000014' and activo" \
+  "(concurrencia) dos administradores no se desactivan mutuamente"
+# La misma referencia en dos cobros distintos a la vez: el segundo espera y falla.
+cobro() { # $1 = id del pago; $2 = credito
+  echo "insert into kuadra.pagos (id, org_id, credito_id, cliente_id, ruta_id, metodo, cuenta_destino, monto, banco, referencia, origen, estado_verificacion, client_created_at) select '$1', c.org_id, c.id, c.cliente_id, c.ruta_id, 'digital', 'negocio', 1000, 'Nequi', 'CARRERA-1', 'oficina', 'por_verificar', now() from kuadra.creditos c where c.id = '$2'"
+}
+R="$(carrera "$(cobro 88000000-0000-0000-0000-000000000901 55000000-0000-0000-0000-000000000161)" \
+             "$(cobro 88000000-0000-0000-0000-000000000902 55000000-0000-0000-0000-000000000162)")"
+comprobar "$R" 23505 "select count(*) = 1 from kuadra.pagos where referencia = 'CARRERA-1'" \
+  "(concurrencia) la misma referencia en dos cobros a la vez entra una sola vez"
+cat "$SALIDA8"
+
+for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8"; do
   if grep -Eq 'ERROR|FAIL' "$S"; then
     echo "RESULTADO: FALLO" >&2
     exit 1

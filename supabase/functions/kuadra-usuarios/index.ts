@@ -25,6 +25,7 @@ const kuadra = admin.schema('kuadra');
 
 function resultado(error: { code?: string } | null): ResultadoInsercion {
   if (!error) return 'ok';
+  if (error.code === 'KU402') return 'suscripcion_vencida';
   return error.code === '23505' ? 'duplicado' : 'error';
 }
 
@@ -47,6 +48,11 @@ const deps: DepsUsuarios = {
     const org = data.organizaciones as unknown as { activa: boolean } | { activa: boolean }[];
     const activa = Array.isArray(org) ? org[0]?.activa === true : org?.activa === true;
     return { rol: data.rol, activo: data.activo === true && activa };
+  },
+  async soloLectura(orgId) {
+    // Si la consulta falla se sigue: la base de datos lo exige igual al insertar.
+    const { data, error } = await kuadra.rpc('org_solo_lectura', { p_org: orgId });
+    return !error && data === true;
   },
   async perfilPorUsuario(usuario) {
     const { data, error } = await kuadra

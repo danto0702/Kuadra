@@ -10,6 +10,7 @@
     "_compartido/*.ts",
     "kuadra-acceso/logica.ts",
     "kuadra-usuarios/logica.ts",
+    "kuadra-registro/logica.ts",
     "**/*.test.ts",
     "vitest.config.ts"
   ]

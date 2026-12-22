@@ -2,7 +2,7 @@
 
 Migraciones SQL, políticas RLS y funciones de base de datos de Kuadra de PascalIA.
 
-Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; la `20261222000700` es la etapa 4, pendiente de aplicar junto con la nueva versión de `kuadra-acceso`; ver `docs/PLAN.md`). La `20261222000900` es la etapa 6 (mapa y orden de ruta), también pendiente de aplicar. La `20261222001000` es la etapa 7 (indicadores, exportación y estado de cuenta), también pendiente de aplicar. Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
+Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; la 600 y las Edge Functions son la etapa 3A; la `20261222000700` es la etapa 4, pendiente de aplicar junto con la nueva versión de `kuadra-acceso`; ver `docs/PLAN.md`). La `20261222000900` es la etapa 6 (mapa y orden de ruta), también pendiente de aplicar. La `20261222001000` es la etapa 7 (indicadores, exportación y estado de cuenta), también pendiente de aplicar. La `20261222001100` es la etapa 8 (planes, suscripciones y plataforma; ver `docs/SUSCRIPCIONES.md`), pendiente de aplicar. Las migraciones desplegadas no se editan: todo cambio va en migraciones nuevas.
 
 ## Convenciones
 
@@ -25,6 +25,8 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 | `20261220000530_kuadra_creditos_funciones.sql` | `crear_credito` y `renovar_credito`.                                                                                                                                                                                                           |
 | `20261220000540_kuadra_saldos_credito.sql`     | Vista `saldos_credito` (saldo, mora y aging).                                                                                                                                                                                                  |
 | `20261220000600_kuadra_acceso_y_ruta.sql`      | Etapa 3A: `crear_organizacion`, `mis_contextos`, `descargar_ruta`, tabla `intentos_acceso`, `acceso_preparar` y `acceso_registrar`; columnas `organizaciones.creada_por`, `perfiles.bloqueos_consecutivos` y `perfiles.sesiones_revocadas_en`. |
+| `20261222001100_kuadra_suscripciones.sql`      | Etapa 8: planes, suscripciones, pagos, solo lectura (`KU402`), límite de rutas (`KU403`), plataforma, solicitudes y activación.                                                                                                                |
+| `20261222001200_kuadra_varios_creditos.sql`    | Varios créditos por cliente: misma referencia entre las partes de un cobro, `grupo_pago_id` en oficina y bandeja por grupo.                                                                                                                    |
 
 `20261222000700_kuadra_verificacion.sql` (etapa 4): bandeja de verificación, `registrar_pago_oficina`, `novedades_ruta`, `descargar_ruta` ampliada, bucket `kuadra-comprobantes` y sus dos políticas en `storage.objects`. Contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa4.sql` (base `kuadra_test4`).
 
@@ -116,7 +118,7 @@ Rendimiento medido en PostgreSQL 16 local con 3.000 créditos, 90.000 cuotas y 4
 
 Contrato con la app: `docs/CONTRATO_API.md`.
 
-- `kuadra.crear_organizacion(p_nombre, p_usuario, p_nombre_persona) returns uuid` (`SECURITY DEFINER`, `authenticated`): crea organización, perfil (si no existe; si existe se ignora `p_usuario`) y membresía `admin`, y audita (`crear_organizacion`). Máximo **5 organizaciones creadas por usuario** (`organizaciones.creada_por`, error `54000`).
+- `kuadra.crear_organizacion(p_nombre, p_usuario, p_nombre_persona) returns uuid` (`SECURITY DEFINER`; desde la etapa 8 solo `service_role`): crea organización, perfil (si no existe; si existe se ignora `p_usuario`) y membresía `admin`, y audita (`crear_organizacion`). Máximo **5 organizaciones creadas por usuario** (`organizaciones.creada_por`, error `54000`).
 - `kuadra.mis_contextos() returns jsonb` y `kuadra.descargar_ruta(p_ruta_id) returns jsonb` son `SECURITY INVOKER`: la RLS decide qué ve cada rol. `descargar_ruta` hace una consulta con `jsonb_agg` por colección (clientes, créditos activos con `saldos_credito`, cuotas con saldo de `saldos_cuota`, plantillas activas, pagos de la sesión abierta) y falla con `42501` ("Ruta no disponible") si la ruta no es visible para quien llama. `sesion_abierta` es `null` si no hay sesión abierta.
 - `kuadra.intentos_acceso` (`ip_hash`, `usuario_normalizado`, `exito`, `creado_en`): RLS forzada sin políticas, solo `service_role`. No guarda IP en claro ni PIN. No se purga automáticamente; conviene un job de retención (p. ej. 30 días).
 - `kuadra.acceso_preparar(p_usuario, p_ip_hash) → (perfil_id, bloqueado_hasta, limitado_ip)`: `limitado_ip` si hay más de 30 fallos de esa IP en 10 minutos. `kuadra.acceso_registrar(p_usuario, p_ip_hash, p_exito)`: registra el intento y actualiza el perfil. 5 fallos seguidos bloquean 15 minutos; cada bloqueo consecutivo duplica la duración (15, 30, 60 min…) hasta 24 h; un éxito reinicia contador y escalada; un intento durante el bloqueo se registra pero no lo extiende. Ambas solo para `service_role`.
@@ -195,10 +197,38 @@ Reglas transversales:
 npm run test:db
 ```
 
-`supabase/tests/correr.sh` crea un cluster PostgreSQL temporal (puerto 54329; define `PGBIN`, `KUADRA_PG_DIR` o `KUADRA_PG_PUERTO` si hace falta), carga `stub_supabase.sql` (roles `anon`/`authenticated`/`service_role`, `auth.users`, `auth.uid()`, `auth.jwt()`), aplica las migraciones **dos veces** (prueba de idempotencia) con un rol propietario sin superusuario, y ejecuta `kuadra_test.sql` (etapa 1, en la base `kuadra_test`, con solo el trigger de asignación automática desactivado porque esas pruebas asignan a mano), `kuadra_test_etapa2.sql` (etapa 2B, base `kuadra_test2`, todos los triggers activos), `kuadra_test_etapa3.sql` (etapa 3A, base `kuadra_test3`) y las de las etapas 4 a 7 (`kuadra_test_etapa4.sql` a `kuadra_test_etapa7.sql`, bases `kuadra_test4` a `kuadra_test7`). Termina con código distinto de cero si alguna prueba falla. Si corre como root usa el usuario `postgres` para `initdb`. No forma parte de `npm run check` (necesita PostgreSQL instalado).
+`supabase/tests/correr.sh` crea un cluster PostgreSQL temporal (puerto 54329; define `PGBIN`, `KUADRA_PG_DIR` o `KUADRA_PG_PUERTO` si hace falta), carga `stub_supabase.sql` (roles `anon`/`authenticated`/`service_role`, `auth.users`, `auth.uid()`, `auth.jwt()`), aplica las migraciones **dos veces** (prueba de idempotencia) con un rol propietario sin superusuario, y ejecuta `kuadra_test.sql` (etapa 1, en la base `kuadra_test`, con solo el trigger de asignación automática desactivado porque esas pruebas asignan a mano), `kuadra_test_etapa2.sql` (etapa 2B, base `kuadra_test2`, todos los triggers activos), `kuadra_test_etapa3.sql` (etapa 3A, base `kuadra_test3`) y las de las etapas 4 a 8 (`kuadra_test_etapa4.sql` a `kuadra_test_etapa8.sql`, bases `kuadra_test4` a `kuadra_test8`; la 8 incluye dos carreras con dos sesiones reales). Termina con código distinto de cero si alguna prueba falla. Si corre como root usa el usuario `postgres` para `initdb`. No forma parte de `npm run check` (necesita PostgreSQL instalado).
 
 ## Despliegue en Supabase
 
 1. Aplicar las migraciones en orden (`supabase db push` o el editor SQL) con el rol `postgres`.
 2. **Agregar el schema `kuadra` a "Exposed schemas"** (Project Settings > Data API) para que PostgREST/supabase-js puedan usarlo (`supabase.schema('kuadra')`). Sin esto la API no ve las tablas ni las funciones RPC.
-3. Dar de alta al primer SuperAdmin y las organizaciones con `service_role` (no hay `INSERT` de `authenticated` en `organizaciones` ni `plataforma_admins`).
+3. Dar de alta al primer administrador de plataforma (ver abajo). No hay `INSERT` de `authenticated` en `organizaciones` ni en `plataforma_admins`; las empresas se crean con un enlace de activación.
+
+## Etapa 8: planes y plataforma
+
+### Administrador de plataforma (SQL)
+
+La persona necesita una cuenta en Auth con su correo confirmado. En el editor SQL, con el rol `postgres`:
+
+```sql
+insert into kuadra.plataforma_admins (user_id)
+select id from auth.users where lower(email) = lower('correo@ejemplo.co') and email_confirmed_at is not null
+on conflict (user_id) do nothing;
+```
+
+Debe devolver `INSERT 0 1`. Para quitarlo: `delete from kuadra.plataforma_admins where user_id = '<id>';` (si tiene concesiones de soporte, la llave foránea lo impide).
+
+### Función `kuadra-registro`
+
+Usa los mismos secretos que las demás (`KUADRA_PIN_PEPPER` para el hash de IP, `KUADRA_ORIGENES` para CORS). Sin JWT en la puerta: valida ella misma el de las acciones de plataforma.
+
+```bash
+supabase functions deploy kuadra-registro --no-verify-jwt
+```
+
+Volver a desplegar también `kuadra-usuarios` (responde 402 en solo lectura; usa `org_solo_lectura`, de la misma migración).
+
+Archivos: `kuadra-registro/{index.ts,logica.ts}` y `_compartido/{cors,derivar,http,validacion}.ts`. Aplicar antes la migración `20261222001100`.
+
+Al desplegar la migración, las empresas que ya existen empiezan una prueba de 14 días ese día. Después, completar en el panel las instrucciones de pago y el contacto.

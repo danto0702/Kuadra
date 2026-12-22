@@ -120,6 +120,17 @@ begin
     (kt.id('ses', 1), kt.id('org', 1), kt.id('ruta', 1), kt.id('user', 3), kt.hoy(), 50000);
 end $$;
 
+-- Desde la etapa 8 crear_organizacion no esta abierta a authenticated: se ejecuta como service_role
+-- conservando la identidad (sub) de quien esta "conectado", y se vuelve al rol anterior.
+create function kt.crear_org(p_nombre text, p_usuario text, p_persona text) returns uuid language plpgsql as $$
+declare v_rol text := current_setting('role'); v uuid;
+begin
+  perform set_config('role', 'service_role', true);
+  v := kuadra.crear_organizacion(p_nombre, p_usuario, p_persona);
+  perform set_config('role', v_rol, true);
+  return v;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- (A) crear_organizacion
 -- ---------------------------------------------------------------------------
@@ -129,7 +140,7 @@ begin
   perform kt.anon();
   perform kt.falla($q$select kuadra.crear_organizacion('X', 'nuevo.uno', 'Nuevo Uno')$q$, 'permission denied', '(A) anon no crea organizaciones');
   perform kt.como(8);
-  v_org := kuadra.crear_organizacion('Mi Negocio', 'Nuevo.Uno', 'Nuevo Uno');
+  v_org := kt.crear_org('Mi Negocio', 'Nuevo.Uno', 'Nuevo Uno');
   perform kt.afirma(v_org is not null, '(A) el usuario autenticado crea una organizacion');
   perform kt.afirma((select usuario = 'nuevo.uno' and nombre = 'Nuevo Uno' from kuadra.perfiles where id = kt.id('user', 8)), '(A) se crea el perfil con el usuario normalizado');
   perform kt.afirma((select rol = 'admin' and activo from kuadra.membresias where org_id = v_org and perfil_id = kt.id('user', 8)), '(A) queda como admin de la organizacion');
@@ -137,7 +148,7 @@ begin
   perform kt.afirma(kt.n(format('select count(*) from kuadra.auditoria where org_id = %L and accion = ''crear_organizacion'' and actor = %L', v_org, kt.id('user', 8))) = 1, '(A) la creacion queda auditada');
   perform kt.afirma((select creada_por = kt.id('user', 8) from kuadra.organizaciones where id = v_org), '(A) se guarda quien creo la organizacion');
   perform kt.como(8);
-  v_org2 := kuadra.crear_organizacion('Segundo Negocio', 'otro.usuario.ignorado', 'Otro Nombre');
+  v_org2 := kt.crear_org('Segundo Negocio', 'otro.usuario.ignorado', 'Otro Nombre');
   perform kt.afirma((select usuario = 'nuevo.uno' from kuadra.perfiles where id = kt.id('user', 8)), '(A) con perfil existente se ignora p_usuario');
   perform kt.afirma(v_org2 <> v_org, '(A) un usuario puede crear varias organizaciones');
 end $$;
@@ -146,18 +157,18 @@ do $$
 declare i int;
 begin
   perform kt.como(9);
-  perform kt.falla($q$select kuadra.crear_organizacion('X', 'ocupado', 'Alguien')$q$, 'ya esta en uso', '(A) usuario ya usado por otra persona falla');
-  perform kt.falla($q$select kuadra.crear_organizacion('X', 'AB', 'Alguien')$q$, 'usuario debe tener', '(A) usuario con formato invalido falla');
-  perform kt.falla($q$select kuadra.crear_organizacion('  ', 'valido.nine', 'Alguien')$q$, 'nombre de la organizacion', '(A) nombre vacio falla');
+  perform kt.falla($q$select kt.crear_org('X', 'ocupado', 'Alguien')$q$, 'ya esta en uso', '(A) usuario ya usado por otra persona falla');
+  perform kt.falla($q$select kt.crear_org('X', 'AB', 'Alguien')$q$, 'usuario debe tener', '(A) usuario con formato invalido falla');
+  perform kt.falla($q$select kt.crear_org('  ', 'valido.nine', 'Alguien')$q$, 'nombre de la organizacion', '(A) nombre vacio falla');
   perform kt.afirma(kt.n('select count(*) from kuadra.perfiles where id = kt.id(''user'', 9)') = 0, '(A) un intento fallido no deja perfil huerfano');
   perform kt.root();
   perform kt.afirma(kt.n(format('select count(*) from kuadra.perfiles where id = %L', kt.id('user', 9))) = 0, '(A) (root) sin perfil tras fallos');
   perform kt.como(10);
   for i in 1..5 loop
-    perform kuadra.crear_organizacion('Org ' || i, 'limite.user', 'Limite');
+    perform kt.crear_org('Org ' || i, 'limite.user', 'Limite');
   end loop;
   perform kt.afirma(kt.n('select count(*) from kuadra.membresias where perfil_id = kt.id(''user'', 10)') = 5, '(A) se pueden crear 5 organizaciones');
-  perform kt.falla($q$select kuadra.crear_organizacion('Org 6', 'limite.user', 'Limite')$q$, 'limite de 5', '(A) la sexta organizacion falla con mensaje claro');
+  perform kt.falla($q$select kt.crear_org('Org 6', 'limite.user', 'Limite')$q$, 'limite de 5', '(A) la sexta organizacion falla con mensaje claro');
 end $$;
 
 -- ---------------------------------------------------------------------------

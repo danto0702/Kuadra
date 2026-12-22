@@ -16,6 +16,9 @@ grant usage on schema extensions to anon, authenticated, service_role, kuadra_mi
 
 create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key);
+-- Columnas de Auth que Kuadra solo LEE (etapa 8).
+alter table auth.users add column if not exists email text;
+alter table auth.users add column if not exists email_confirmed_at timestamptz;
 
 create or replace function auth.jwt() returns jsonb
 language sql stable as $$

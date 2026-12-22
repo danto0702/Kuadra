@@ -23,6 +23,7 @@ function crear(
     membresia: vi.fn(async (_o: string, p: string) =>
       miembros[p] ? { rol: miembros[p], activo: true } : null,
     ),
+    soloLectura: vi.fn(async () => false),
     perfilPorUsuario: vi.fn(async () => null),
     perfilPorId: vi.fn(async (id: string) => ({ id, usuario: 'cobra.a1' })),
     crearAuth: vi.fn(async () => ({ id: NUEVO })),
@@ -90,7 +91,7 @@ describe('kuadra-usuarios: crear', () => {
     const d = crear();
     const r = await manejarUsuarios(pedir(CREAR), d);
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ perfil_id: NUEVO });
+    expect(await r.json()).toEqual({ perfil_id: NUEVO, existente: false });
     expect(d.actualizarAuth).toHaveBeenCalledWith(NUEVO, {
       correo: correoSintetico(NUEVO),
       contrasena: await derivarContrasena(PEPPER, NUEVO, '123456'),
@@ -107,7 +108,7 @@ describe('kuadra-usuarios: crear', () => {
   it('usuario existente: solo agrega la membresia y no cambia el PIN', async () => {
     const d = crear({ perfilPorUsuario: vi.fn(async () => ({ id: NUEVO })) });
     const r = await manejarUsuarios(pedir(CREAR), d);
-    expect(await r.json()).toEqual({ perfil_id: NUEVO });
+    expect(await r.json()).toEqual({ perfil_id: NUEVO, existente: true });
     expect(d.crearAuth).not.toHaveBeenCalled();
     expect(d.actualizarAuth).not.toHaveBeenCalled();
     expect(d.insertarMembresia).toHaveBeenCalledWith(ORG, NUEVO, 'cobrador');
@@ -145,7 +146,7 @@ describe('kuadra-usuarios: crear', () => {
       { [ADMIN]: 'admin' },
     );
     const r = await manejarUsuarios(pedir(CREAR), d);
-    expect(await r.json()).toEqual({ perfil_id: OTRO_ADMIN });
+    expect(await r.json()).toEqual({ perfil_id: OTRO_ADMIN, existente: true });
     expect(d.borrarAuth).toHaveBeenCalledWith(NUEVO);
     expect(d.insertarMembresia).toHaveBeenCalledWith(ORG, OTRO_ADMIN, 'cobrador');
   });
@@ -235,5 +236,41 @@ describe('kuadra-usuarios: cerrar_sesiones', () => {
     );
     expect((await manejarUsuarios(pedir({ ...ACC, perfil_id: NUEVO }), crear())).status).toBe(404);
     expect((await manejarUsuarios(pedir(ACC, 'jwt.cobra.x'), crear())).status).toBe(403);
+  });
+});
+
+describe('kuadra-usuarios: suscripcion vencida', () => {
+  it('402 sin crear nada en Auth', async () => {
+    const d = crear({ soloLectura: vi.fn(async () => true) });
+    const r = await manejarUsuarios(pedir(CREAR), d);
+    expect(r.status).toBe(402);
+    expect((await r.json()).error).toBe('suscripcion_vencida');
+    expect(d.crearAuth).not.toHaveBeenCalled();
+    expect(d.insertarMembresia).not.toHaveBeenCalled();
+  });
+  it('si vence a mitad de camino, 402 y no deja cuentas huerfanas', async () => {
+    const d = crear({ insertarMembresia: vi.fn(async () => 'suscripcion_vencida' as const) });
+    const r = await manejarUsuarios(pedir(CREAR), d);
+    expect(r.status).toBe(402);
+    expect(d.borrarPerfil).toHaveBeenCalledWith(NUEVO);
+    expect(d.borrarAuth).toHaveBeenCalledWith(NUEVO);
+  });
+  it('a una persona que ya existia no se le borra la cuenta', async () => {
+    const d = crear({
+      perfilPorUsuario: vi.fn(async () => ({ id: NUEVO })),
+      insertarMembresia: vi.fn(async () => 'suscripcion_vencida' as const),
+    });
+    expect((await manejarUsuarios(pedir(CREAR), d)).status).toBe(402);
+    expect(d.borrarAuth).not.toHaveBeenCalled();
+  });
+  it('cambiar PIN y cerrar sesiones siguen permitidos', async () => {
+    const d = crear({ soloLectura: vi.fn(async () => true) });
+    const cuerpo = { org_id: ORG, perfil_id: COBRA };
+    const pin = await manejarUsuarios(
+      pedir({ accion: 'cambiar_pin', ...cuerpo, pin: '654321' }),
+      d,
+    );
+    const cierre = await manejarUsuarios(pedir({ accion: 'cerrar_sesiones', ...cuerpo }), d);
+    expect([pin.status, cierre.status]).toEqual([200, 200]);
   });
 });
