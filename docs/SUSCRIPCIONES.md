@@ -142,6 +142,27 @@ Decidido el 2026-12-22: además de Nequi, Bre-B y cuenta bancaria, se podrá pag
 - Kuadra no recibe ni guarda datos de tarjetas. No hay renovación automática: cada pago lo inicia la persona.
 - Sin las llaves configuradas, la opción no aparece y el pago a mano sigue funcionando.
 
+### Contrato
+
+**Secretos de la función** (propios de Kuadra, no se reutilizan los de otros productos del proyecto): `KUADRA_WOMPI_PUBLICA`, `KUADRA_WOMPI_INTEGRIDAD`, `KUADRA_WOMPI_EVENTOS`. La opción está disponible solo con los tres y si son del mismo ambiente: `pub_prod_`/`prod_integrity_`/`prod_events_` (API `https://production.wompi.co/v1`) o `pub_test_`/`test_integrity_`/`test_events_` (API `https://sandbox.wompi.co/v1`). Con llaves de prueba la app dice "Modo de prueba: no se cobra" y un pago de prueba **nunca** da un periodo: queda `por_revisar` con motivo `prueba`.
+
+**Tabla `kuadra.pagos_en_linea`** (intentos; aparte de `pagos_suscripcion` para que un pago abandonado no bloquee el reporte a mano): `referencia` (PK, `KUA-` + 32 hexadecimales), `pago_id` uuid único, `org_id`, `creado_por`, `plan_codigo`, `ciclo`, `rutas_adicionales`, `monto`, `credito`, `cambio`, `base_reporte`, `pruebas` boolean, `estado`, `wompi_id` único, `wompi_estado`, `medio`, `motivo`, `creado_en`, `vence_en`, `resuelto_en`, `cerrado_por`, `cerrado_en`, `nota_cierre`. Sin acceso directo de `authenticated`; sin borrado; datos comerciales inmutables.
+
+Estados: `creado` → `aprobado` | `rechazado` | `por_revisar`; `rechazado` → `aprobado` | `por_revisar` (Wompi permite reintentar con la misma referencia); `aprobado` → `por_revisar` (Wompi anuló la transacción); `por_revisar` → `cerrado`. `por_revisar` significa que hubo dinero y no se pudo aplicar, o que se anuló después de aplicarlo: nunca se pierde en silencio ni se revierte solo.
+
+**RPC**
+- `crear_pago_en_linea(p_org_id, p_plan, p_ciclo, p_rutas_adicionales, p_actor uuid, p_pruebas boolean)` → `{referencia, monto, vence}`. Solo `service_role`; valida que `p_actor` sea administrador activo de la organización (activa). Mismas reglas que `reportar_pago_suscripcion` (cabe en el plan, plan disponible, crédito que cubre todo → "Escríbenos"), mínimo 1.500 pesos, vence en 1 hora, máximo 20 intentos por organización en 24 horas (SQLSTATE 54000).
+- `confirmar_pago_en_linea(p_referencia, p_wompi_id, p_estado, p_centavos, p_moneda, p_medio, p_pruebas)` → `{estado, motivo, org_id}`. Solo `service_role`. Bloquea primero la suscripción y luego el intento. `APPROVED` con monto×100, `COP` y ambiente iguales: inserta el pago (`medio` `wompi`, `referencia` = la de Kuadra) y lo aplica con `aplicar_pago_suscripcion`, todo o nada; si no se puede (ya hay un reporte a mano por confirmar, la suscripción cambió, no cabe), `por_revisar` con motivo. Repetir el mismo aviso no cambia nada. Una segunda transacción aprobada distinta para la misma referencia: `por_revisar`, motivo `duplicado`. `PENDING` no cambia el estado.
+- `estado_pago_en_linea(p_org_id, p_referencia)` → `{estado, monto}`; administrador de la organización. No da otra información.
+- `plataforma_en_linea(p_estado default null)` y `plataforma_cerrar_en_linea(p_referencia, p_nota)` (nota obligatoria, solo desde `por_revisar`, deja evento). `plataforma_resumen` agrega `en_linea_por_revisar`.
+
+**Función `kuadra-pagos`** (`verify_jwt = false`; CORS y formato de error iguales a `kuadra-registro`)
+- `POST {accion:'disponible'}` → `{disponible, pruebas}`.
+- `POST {accion:'crear', org_id, plan, ciclo, rutas_adicionales}` con sesión → `{url, referencia, monto}`. `url` es `https://checkout.wompi.co/p/` con `public-key`, `currency=COP`, `amount-in-cents`, `reference`, `expiration-time` (ISO 8601 UTC con milisegundos y `Z`), `redirect-url` y `signature:integrity` = SHA-256 hexadecimal de referencia+centavos+`COP`+vencimiento+secreto. `redirect-url` = origen permitido de la petición + `/plan?pago=<referencia>` (Wompi agrega `id`). No se envían correo ni nombre.
+- `POST {accion:'verificar', org_id, referencia, id}` con sesión → `{estado}`. Comprueba con `estado_pago_en_linea` (con el JWT de la persona) que el intento es de su organización, consulta `GET /transactions/{id}` y exige que la referencia de la transacción sea la misma.
+- `POST /kuadra-pagos/eventos` (aviso de Wompi, sin CORS): valida `signature.checksum` = SHA-256 de los valores de `signature.properties` (rutas dentro de `data`, en ese orden, sin separadores) + `timestamp` + secreto de eventos, en tiempo constante. Firma mala: 401. Después **vuelve a consultar** la transacción en Wompi y usa solo esa respuesta. Referencias que no empiezan por `KUA-` u otros eventos: 200 sin hacer nada. Fallo temporal: 503, para que Wompi reintente.
+- Nunca se registran llaves, tokens ni el cuerpo del aviso.
+
 ## Precio frente a cobro por uso
 
 Se revisó el cobro semanal por ruta con movimiento (Try Controller: $26.000 por semana, cotización del 2026-12-22). Se mantienen los planes por rutas activas. Una ruta desactivada no cuenta para el límite.
