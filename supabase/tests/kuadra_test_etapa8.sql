@@ -1342,14 +1342,243 @@ begin
   values ('Carrera', 'Empresa Carrera', 'carrera@ejemplo.co', '3000000000', 'v1', 'enlace_enviado', repeat('c', 64), now() + interval '1 hour');
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- (J) pago en linea con Wompi (orgs 201 en adelante; admin usuario 2)
+-- ---------------------------------------------------------------------------
+create function kt.crea(p_org int, p_plan text default 'negocio', p_ciclo text default 'mensual', p_ad int default 0,
+                        p_pruebas boolean default false, p_actor int default 2) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform kt.servicio();
+  v := kuadra.crear_pago_en_linea(kt.o(p_org), p_plan, p_ciclo, p_ad, kt.u(p_actor), p_pruebas);
+  perform kt.root();
+  return v;
+end $$;
+create function kt.li(p_ref text) returns kuadra.pagos_en_linea language sql security definer as $$
+  select * from kuadra.pagos_en_linea where referencia = p_ref
+$$;
+-- Confirma como lo hace la funcion; p_dif se suma a los centavos correctos.
+create function kt.conf(p_ref text, p_wid text, p_estado text default 'APPROVED', p_dif int default 0,
+                        p_moneda text default 'COP', p_pruebas boolean default false) returns jsonb language plpgsql as $$
+declare v jsonb; c bigint := (kt.li(p_ref)).monto * 100 + p_dif;
+begin
+  perform kt.servicio();
+  v := kuadra.confirmar_pago_en_linea(p_ref, p_wid, p_estado, c, p_moneda, 'CARD', p_pruebas);
+  perform kt.root();
+  return v;
+end $$;
+create function kt.wompi(p_org int) returns bigint language sql security definer as $$
+  select count(*) from kuadra.pagos_suscripcion where org_id = kt.o(p_org) and medio = 'wompi'
+$$;
+create function kt.eventos(p_org int, p_accion text) returns bigint language sql security definer as $$
+  select count(*) from kuadra.plataforma_eventos where org_id = kt.o(p_org) and accion = p_accion
+$$;
+create function kt.pendientes() returns int language plpgsql as $$
+declare v int;
+begin
+  perform kt.como(6);
+  v := (kuadra.plataforma_resumen() ->> 'en_linea_por_revisar')::int;
+  perform kt.root();
+  return v;
+end $$;
+
+do $$
+declare v jsonb; r text; h date; s text; n int;
+begin
+  -- aprobado: se aplica una vez; renueva aunque este en solo lectura
+  perform kt.org_vencida(201);
+  perform kt.afirma(kt.sus(201) ->> 'estado' = 'solo_lectura', '(J) parte de solo lectura');
+  v := kt.crea(201);
+  r := v ->> 'referencia';
+  perform kt.afirma(r ~ '^KUA-[0-9a-f]{32}$' and (v ->> 'monto')::bigint = (kt.calc(201, 'negocio') ->> 'total')::bigint
+                    and (v ->> 'vence')::timestamptz between now() + interval '59 minutes' and now() + interval '61 minutes'
+                    and (kt.li(r)).estado = 'creado' and kt.wompi(201) = 0, '(J) crear: referencia, monto y vencimiento');
+  perform kt.afirma(kt.conf(r, 'w1', 'PENDING') ->> 'estado' = 'creado' and (kt.li(r)).wompi_id is null,
+                    '(J) PENDING no cambia nada');
+  v := kt.conf(r, 'w1');
+  perform kt.afirma(v = jsonb_build_object('estado', 'aprobado', 'motivo', null, 'org_id', kt.o(201)), '(J) aprobado');
+  perform kt.afirma(kt.wompi(201) = 1 and kt.sus(201) ->> 'estado' = 'activa' and kt.sus(201) -> 'solo_lectura' = 'false'
+                    and exists (select 1 from kuadra.pagos_suscripcion p where p.id = (kt.li(r)).pago_id
+                                 and p.estado = 'confirmado' and p.referencia = r and p.monto = (kt.li(r)).monto
+                                 and p.periodo_desde = kt.hoy() and p.reportado_por = kt.u(2)),
+                    '(J) queda el pago wompi y el periodo desde hoy');
+  h := (kt.s(201)).vigente_hasta;
+  v := kt.conf(r, 'w1');
+  perform kt.afirma(v ->> 'estado' = 'aprobado' and kt.wompi(201) = 1 and (kt.s(201)).vigente_hasta = h
+                    and kt.eventos(201, 'en_linea_aprobado') = 1, '(J) repetir el mismo aviso no cambia nada');
+  perform kt.afirma(kt.conf(r, 'w0', 'DECLINED') ->> 'estado' = 'aprobado' and (kt.li(r)).wompi_id = 'w1',
+                    '(J) un rechazo atrasado no deshace lo aprobado');
+  n := kt.pendientes();
+  v := kt.conf(r, 'w2');
+  perform kt.afirma(v ->> 'estado' = 'por_revisar' and v ->> 'motivo' = 'duplicado' and (kt.li(r)).wompi_id = 'w1'
+                    and kt.wompi(201) = 1 and (kt.s(201)).vigente_hasta = h and kt.pendientes() = n + 1,
+                    '(J) segunda transaccion aprobada: duplicado sin segundo periodo');
+  perform kt.conf(r, 'w2');
+  perform kt.como(6);
+  v := (select x from jsonb_array_elements(kuadra.plataforma_en_linea('por_revisar')) x where x ->> 'referencia' = r);
+  perform kt.root();
+  perform kt.afirma(kt.eventos(201, 'en_linea_duplicado') = 1 and v ->> 'wompi_id' = 'w1'
+                    and v -> 'otras_transacciones' = '["w2"]' and v ->> 'org_nombre' = 'Cambios 201'
+                    and not v ? 'base_reporte', '(J) se conservan las dos transacciones');
+
+  -- monto, moneda y ambiente
+  perform kt.org_vencida(202);
+  h := (kt.s(202)).vigente_hasta;
+  r := kt.crea(202) ->> 'referencia';
+  v := kt.conf(r, 'm1', 'APPROVED', 100);
+  perform kt.afirma(v ->> 'estado' = 'por_revisar' and v ->> 'motivo' = 'monto', '(J) monto distinto');
+  r := kt.crea(202) ->> 'referencia';
+  perform kt.afirma(kt.conf(r, 'm2', 'APPROVED', 0, 'USD') ->> 'motivo' = 'moneda', '(J) moneda distinta');
+  r := kt.crea(202) ->> 'referencia';
+  perform kt.afirma(kt.conf(r, 'm3', 'APPROVED', 0, 'COP', true) ->> 'motivo' = 'ambiente', '(J) ambiente distinto');
+  r := kt.crea(202, p_pruebas => true) ->> 'referencia';
+  perform kt.afirma(kt.conf(r, 'm4', 'APPROVED', 0, 'COP', true) ->> 'motivo' = 'prueba', '(J) un pago de prueba no da periodo');
+  perform kt.afirma(kt.wompi(202) = 0 and (kt.s(202)).vigente_hasta = h and (kt.li(r)).estado = 'por_revisar',
+                    '(J) ninguno crea pago ni periodo');
+
+  -- reporte a mano pendiente
+  perform kt.org_vencida(203);
+  r := kt.crea(203) ->> 'referencia';
+  perform kt.como(2); execute kt.rep(900, 'negocio', p_org => 203); perform kt.root();
+  s := to_jsonb(kt.pg(900))::text;
+  v := kt.conf(r, 'p1');
+  perform kt.afirma(v ->> 'estado' = 'por_revisar' and v ->> 'motivo' = 'reporte_pendiente' and kt.wompi(203) = 0
+                    and to_jsonb(kt.pg(900))::text = s, '(J) con reporte pendiente: por revisar y el reporte intacto');
+  perform kt.afirma(kt.estado('select kt.crea(203)') = '55000', '(J) con reporte pendiente no se crea otro cobro');
+
+  -- cambio de plan y la suscripcion cambia en medio
+  perform kt.org_vencida(204);
+  perform kt.paga(204, 901);
+  r := kt.crea(204, 'crecimiento') ->> 'referencia';
+  perform kt.afirma((kt.li(r)).cambio and (kt.li(r)).credito > 0, '(J) cambio de plan con credito');
+  perform kt.como(6);
+  perform kuadra.plataforma_ajustar_suscripcion(jsonb_build_object('org_id', kt.o(204), 'plan', 'empresa', 'motivo', 'x'));
+  perform kt.root();
+  h := (kt.s(204)).vigente_hasta;
+  v := kt.conf(r, 'c1');
+  perform kt.afirma(v ->> 'motivo' = 'suscripcion_cambiada' and kt.wompi(204) = 0 and (kt.s(204)).vigente_hasta = h
+                    and not exists (select 1 from kuadra.pagos_suscripcion where org_id = kt.o(204) and estado = 'reportado'),
+                    '(J) suscripcion cambiada: por revisar, sin pago a medias');
+
+  -- las rutas ya no caben
+  perform kt.org_vencida(205);
+  r := kt.crea(205, 'independiente') ->> 'referencia';
+  perform kt.vence(205, 5);
+  execute kt.ruta_sql(205, 2);
+  v := kt.conf(r, 'r1');
+  perform kt.afirma(v ->> 'motivo' = 'rutas' and kt.wompi(205) = 0, '(J) las rutas ya no caben');
+  perform kt.afirma(kt.estado($q$select kt.crea(205, 'independiente')$q$) = 'KU403', '(J) ni se deja crear');
+
+  -- rechazado y luego aprobado
+  perform kt.org_vencida(206);
+  r := kt.crea(206) ->> 'referencia';
+  perform kt.afirma(kt.conf(r, 'd1', 'DECLINED') ->> 'estado' = 'rechazado' and kt.wompi(206) = 0, '(J) rechazado');
+  perform kt.afirma(kt.conf(r, 'd2', 'ERROR') ->> 'estado' = 'rechazado', '(J) otro intento fallido');
+  perform kt.afirma(kt.conf(r, 'd3') ->> 'estado' = 'aprobado' and kt.wompi(206) = 1 and (kt.li(r)).wompi_id = 'd3',
+                    '(J) rechazado y luego aprobado');
+
+  -- anulada despues de aprobada
+  h := (kt.s(206)).vigente_hasta;
+  n := kt.pendientes();
+  v := kt.conf(r, 'd3', 'VOIDED');
+  perform kt.conf(r, 'd3', 'VOIDED');
+  perform kt.afirma(v ->> 'estado' = 'por_revisar' and v ->> 'motivo' = 'anulada' and (kt.s(206)).vigente_hasta = h
+                    and (select estado = 'confirmado' from kuadra.pagos_suscripcion where id = (kt.li(r)).pago_id)
+                    and kt.eventos(206, 'en_linea_anulada') = 1 and kt.pendientes() = n + 1,
+                    '(J) VOIDED tras aprobado: por revisar sin revertir');
+  perform kt.como(2);
+  perform kt.afirma(kt.estado(format('select kuadra.plataforma_cerrar_en_linea(%L, ''x'')', r)) = '42501'
+                    and kt.estado('select kuadra.plataforma_en_linea()') = '42501', '(J) solo la plataforma revisa');
+  perform kt.como(6);
+  perform kt.afirma(kt.estado(format('select kuadra.plataforma_cerrar_en_linea(%L, ''  '')', r)) = '22023', '(J) la nota es obligatoria');
+  perform kuadra.plataforma_cerrar_en_linea(r, 'Devuelto');
+  perform kt.afirma(kt.estado(format('select kuadra.plataforma_cerrar_en_linea(%L, ''x'')', r)) = '55000', '(J) se cierra una vez');
+  perform kt.root();
+  perform kt.afirma((kt.li(r)).estado = 'cerrado' and (kt.li(r)).cerrado_por = kt.u(6) and (kt.li(r)).nota_cierre = 'Devuelto'
+                    and kt.eventos(206, 'cerrar_en_linea') = 1 and kt.pendientes() = n, '(J) cerrado con evento');
+  v := kt.conf(r, 'd4');
+  perform kt.afirma(v ->> 'estado' = 'por_revisar' and v ->> 'motivo' = 'duplicado' and kt.wompi(206) = 1
+                    and kt.eventos(206, 'en_linea_duplicado') = 1 and kt.pendientes() = n + 1,
+                    '(J) dinero de mas tras cerrar: vuelve a la lista');
+  perform kt.como(6);
+  perform kuadra.plataforma_cerrar_en_linea(r, 'Devuelto el segundo');
+  perform kt.root();
+  v := kt.conf(r, 'd4');
+  perform kt.afirma(v ->> 'estado' = 'cerrado' and kt.eventos(206, 'en_linea_duplicado') = 1 and kt.pendientes() = n,
+                    '(J) repetir el aviso ya atendido no reabre');
+
+  -- quien puede crear
+  perform kt.org_vencida(207);
+  perform kt.afirma(kt.estado('select kt.crea(1, p_actor => 3)') = '42501', '(J) un cobrador no crea');
+  perform kt.afirma(kt.estado('select kt.crea(207, p_actor => 1)') = '42501', '(J) el admin de otra organizacion no crea');
+  update kuadra.organizaciones set activa = false where id = kt.o(207);
+  perform kt.afirma(kt.estado('select kt.crea(207)') = '42501', '(J) organizacion suspendida no crea');
+  update kuadra.organizaciones set activa = true where id = kt.o(207);
+  r := kt.crea(207) ->> 'referencia';
+  foreach s in array array['anon', 'authenticated'] loop
+    if s = 'anon' then perform kt.anon(); else perform kt.como(2); end if;
+    perform kt.afirma(kt.estado(format('select kuadra.crear_pago_en_linea(%L, ''negocio'', ''mensual'', 0, %L, false)', kt.o(207), kt.u(2))) = '42501'
+      and kt.estado(format('select kuadra.confirmar_pago_en_linea(%L, ''z'', ''APPROVED'', 1, ''COP'', ''x'', false)', r)) = '42501'
+      and kt.estado('select count(*) from kuadra.pagos_en_linea') = '42501', '(J) ' || s || ' no crea, no confirma ni lee');
+    perform kt.root();
+  end loop;
+
+  perform kt.como(2);
+  perform kt.afirma(kuadra.estado_pago_en_linea(kt.o(207), r)
+                    = jsonb_build_object('estado', 'creado', 'monto', (kt.li(r)).monto), '(J) estado y monto, nada mas');
+  perform kt.afirma(kt.estado(format('select kuadra.estado_pago_en_linea(%L, %L)', kt.o(201), r)) = 'P0002',
+                    '(J) una referencia ajena no se ve desde otra organizacion propia');
+  perform kt.como(1);
+  perform kt.afirma(kt.estado(format('select kuadra.estado_pago_en_linea(%L, %L)', kt.o(207), r)) = '42501',
+                    '(J) organizacion ajena: sin permiso');
+  perform kt.como(3);
+  perform kt.afirma(kt.estado(format('select kuadra.estado_pago_en_linea(%L, %L)', kt.o(1), r)) = '42501',
+                    '(J) un cobrador no consulta');
+  perform kt.root();
+
+  -- datos no validos, inmutabilidad y sin borrado
+  perform kt.afirma(kt.estado($q$select kuadra.confirmar_pago_en_linea('KUA-nada', 'z', 'APPROVED', 1, 'COP', 'x', false)$q$) = 'P0002',
+                    '(J) intento inexistente: P0002');
+  perform kt.afirma(kt.estado(format('select kuadra.confirmar_pago_en_linea(%L, ''z'', ''OTRO'', 1, ''COP'', ''x'', false)', r)) = '22023',
+                    '(J) estado desconocido');
+  perform kt.afirma(kt.estado(format('delete from kuadra.pagos_en_linea where referencia = %L', r)) = '55000'
+                    and kt.estado('truncate kuadra.pagos_en_linea') = '55000', '(J) sin borrado');
+  perform kt.afirma(kt.estado(format('update kuadra.pagos_en_linea set monto = 2000 where referencia = %L', r)) = '55000'
+                    and kt.estado(format('update kuadra.pagos_en_linea set estado = ''cerrado'' where referencia = %L', r)) = '55000',
+                    '(J) datos comerciales inmutables y transiciones');
+
+  -- minimo, credito que cubre todo, plan no disponible y 20 intentos por dia
+  perform kt.como(6);
+  perform kuadra.plataforma_guardar_plan('{"codigo":"minimo","nombre":"Minimo","rutas_incluidas":1,"precio_mensual":1499,"precio_anual":1500}');
+  perform kt.root();
+  perform kt.afirma(kt.estado($q$select kt.crea(207, 'minimo')$q$) = '55000'
+                    and kt.estado($q$select kt.crea(207, 'minimo', 'anual')$q$) = 'ok', '(J) minimo 1.500 pesos');
+  update kuadra.planes set activo = false where codigo = 'minimo';
+  perform kt.afirma(kt.estado($q$select kt.crea(207, 'minimo', 'anual')$q$) = '22023', '(J) plan no disponible');
+  perform kt.org_vencida(208);
+  perform kt.paga(208, 902, 'empresa', 'anual');
+  perform kt.afirma(kt.estado($q$select kt.crea(208, 'negocio')$q$) = '55000', '(J) credito que cubre todo: no en linea');
+  perform kt.org_vencida(209);
+  for i in 1..20 loop
+    perform kt.crea(209);
+  end loop;
+  perform kt.afirma(kt.estado('select kt.crea(209)') = '54000', '(J) maximo 20 intentos en 24 horas');
+
+  -- datos para las carreras de correr.sh
+  perform kt.org_vencida(210);
+  perform kt.org_vencida(211);
+  perform kt.crea(210);
+  perform kt.crea(211);
+end $$;
+
 do $$
 declare v_faltan text;
 begin
   select string_agg(l, ',') into v_faltan
-    from unnest(array['A','B','C','D','E','F','G','H','I']) l
+    from unnest(array['A','B','C','D','E','F','G','H','I','J']) l
    where not exists (select 1 from kt.log where nombre like '(' || l || ')%');
   if v_faltan is not null then
     raise exception 'FAIL - casos sin ningun ok: %', v_faltan;
   end if;
-  raise notice 'RESUMEN: % comprobaciones ok en 9 casos (etapa 8)', (select count(*) from kt.log);
+  raise notice 'RESUMEN: % comprobaciones ok en 10 casos (etapa 8)', (select count(*) from kt.log);
 end $$;

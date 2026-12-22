@@ -79,6 +79,7 @@ export function HojaAccion({
   children,
   accion,
   motivo = false,
+  etiquetaMotivo = 'Motivo',
   peligro = false,
   onConfirmar,
   onCerrar,
@@ -87,6 +88,7 @@ export function HojaAccion({
   children?: ReactNode;
   accion: string;
   motivo?: boolean;
+  etiquetaMotivo?: string;
   peligro?: boolean;
   onConfirmar(motivo: string): Promise<void>;
   onCerrar(): void;
@@ -99,7 +101,7 @@ export function HojaAccion({
   async function enviar(e: FormEvent) {
     e.preventDefault();
     if (motivo && !texto.trim()) {
-      setFalta('Escribe el motivo.');
+      setFalta(`Escribe ${etiquetaMotivo === 'Motivo' ? 'el motivo' : 'la nota'}.`);
       return;
     }
     setOcupado(true);
@@ -118,7 +120,7 @@ export function HojaAccion({
         {children}
         {motivo ? (
           <CampoTexto
-            etiqueta="Motivo"
+            etiqueta={etiquetaMotivo}
             autoComplete="off"
             value={texto}
             error={falta}

@@ -16,6 +16,8 @@ const CLAVE_VACIA = 'kuadra.demo.vacia';
 /** `&suscripcion=gracia|solo_lectura|por_vencer|activa` y `&plataforma=1`. */
 const CLAVE_PLAN = 'kuadra.demo.suscripcion';
 const CLAVE_PLATAFORMA = 'kuadra.demo.plataforma';
+/** `&wompi=1` (o `pruebas`): pago en línea simulado. Sin él, como sin llaves. */
+const CLAVE_WOMPI = 'kuadra.demo.wompi';
 
 const VARIANTES = ['prueba', 'por_vencer', 'activa', 'gracia', 'solo_lectura'] as const;
 const variantePlan = (v: string | null) => VARIANTES.find((x) => x === v);
@@ -34,6 +36,7 @@ export function esDemo(): boolean {
       window.localStorage.setItem(CLAVE_VACIA, q.get('vacia') === '1' ? '1' : '0');
       window.localStorage.setItem(CLAVE_PLAN, q.get('suscripcion') ?? '');
       window.localStorage.setItem(CLAVE_PLATAFORMA, q.get('plataforma') === '1' ? '1' : '0');
+      window.localStorage.setItem(CLAVE_WOMPI, q.get('wompi') ?? '');
       return true;
     }
     return window.localStorage.getItem(CLAVE_DEMO) === '1';
@@ -53,6 +56,7 @@ export function desactivarDemo(): void {
   window.localStorage.removeItem(CLAVE_VACIA);
   window.localStorage.removeItem(CLAVE_PLAN);
   window.localStorage.removeItem(CLAVE_PLATAFORMA);
+  window.localStorage.removeItem(CLAVE_WOMPI);
 }
 
 /** La demostración usa su propia base local y datos ficticios en memoria: nunca toca datos reales. */
@@ -64,7 +68,9 @@ export async function crearEntorno(demo: boolean): Promise<Entorno> {
     const config: Record<string, unknown> =
       window.localStorage.getItem(CLAVE_CIEGO) === '1' ? { arqueo_ciego: true } : {};
     const vacia = window.localStorage.getItem(CLAVE_VACIA) === '1';
+    const wompi = window.localStorage.getItem(CLAVE_WOMPI);
     const api = new ApiSimulada({
+      wompi: wompi === '1' ? 'activo' : wompi === 'pruebas' ? 'pruebas' : undefined,
       vacia,
       clientes: 40,
       bandeja: 36,

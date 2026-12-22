@@ -308,3 +308,15 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Pago en línea ---------- */
+.pago-linea,
+.regreso-pago {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.regreso-pago__referencia {
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { pesosTxt } from '../datos/formato';
+import { motivoClaro } from '../datos/pagosEnLinea';
+import type { PagoEnLineaPlataforma } from '../datos/pagosEnLinea';
 import type { PagoPlan } from '../datos/plataforma';
 import { ETIQUETA_PAGO } from '../datos/textos';
 import { Boton, CampoSelect } from '../ui';
@@ -98,6 +101,8 @@ export function Pagos() {
   return (
     <>
       <h1 className="pagina__titulo">Pagos</h1>
+      <EnLineaPorRevisar />
+      <h2 className="mas__subtitulo">Reportados y confirmados</h2>
       <div className="panel__filtros">
         <CampoSelect etiqueta="Estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
           <option value="reportado">Por confirmar</option>
@@ -111,5 +116,81 @@ export function Pagos() {
       {datos?.length === 0 ? <p className="pagina__apoyo">No hay pagos aquí.</p> : null}
       {datos?.length ? <ListaPagos pagos={datos} onCambio={cargar} /> : null}
     </>
+  );
+}
+
+/** Pagos de Wompi con dinero que no se pudo aplicar solo (o que se anuló). */
+function EnLineaPorRevisar() {
+  const { api, enLinea } = usePanel();
+  const [cerrar, setCerrar] = useState<PagoEnLineaPlataforma | null>(null);
+  const { datos, error, cargar } = useConsulta<PagoEnLineaPlataforma[]>('plataforma_en_linea', {
+    p_estado: 'por_revisar',
+  });
+  return (
+    <section aria-labelledby="en-linea" className="plan-seccion">
+      <h2 id="en-linea" className="mas__subtitulo">
+        En línea por revisar
+      </h2>
+      <p className="pagina__apoyo">
+        Comprueba la transacción en Wompi. Si el dinero llegó, registra el pago a mano en la empresa
+        o devuélvelo. Cuando quede resuelto, cierra el aviso con una nota: cerrar no registra ni
+        devuelve dinero.
+      </p>
+      <Cargando error={error} vacio={!datos} onReintentar={() => void cargar()} />
+      {datos?.length === 0 ? <p className="pagina__apoyo">No hay pagos por revisar.</p> : null}
+      {datos?.length ? (
+        <ul className="ficha__lista" aria-label="Pagos en línea por revisar">
+          {datos.map((p) => (
+            <li key={p.referencia} className="ficha__fila">
+              <span className="panel__referencia">
+                <Link to={`/plataforma/empresas/${p.org_id}`} className="enlace-plan">
+                  {p.org_nombre ?? 'Ver empresa'}
+                </Link>{' '}
+                · {p.plan_codigo} {p.ciclo}
+                {p.rutas_adicionales > 0 ? ` + ${p.rutas_adicionales} rutas` : ''} ·{' '}
+                {dia(p.creado_en)} · {motivoClaro(p.motivo)} Referencia {p.referencia}
+                {p.wompi_id ? ` · transacción ${p.wompi_id}` : ''}
+                {p.otras_transacciones?.length
+                  ? ` · otras transacciones: ${p.otras_transacciones.join(', ')}`
+                  : ''}
+              </span>
+              <span className="cifra">{pesosTxt(p.monto)}</span>
+              <span className="ficha__estado">Por revisar</span>
+              <span className="ficha__acciones">
+                <Boton
+                  variante="secundario"
+                  disabled={!enLinea}
+                  onClick={() => setCerrar(p)}
+                  aria-label={`Cerrar pago en línea de ${pesosTxt(p.monto)}${p.org_nombre ? ` de ${p.org_nombre}` : ''}`}
+                >
+                  Cerrar
+                </Boton>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {cerrar ? (
+        <HojaAccion
+          titulo="Cerrar pago en línea"
+          accion="Cerrar pago"
+          motivo
+          etiquetaMotivo="Nota de cierre"
+          onCerrar={() => setCerrar(null)}
+          onConfirmar={async (nota) => {
+            await api.rpc('plataforma_cerrar_en_linea', {
+              p_referencia: cerrar.referencia,
+              p_nota: nota,
+            });
+            await cargar();
+          }}
+        >
+          <p>
+            <strong className="cifra">{pesosTxt(cerrar.monto)}</strong>. Antes de cerrar, deja el
+            pago resuelto (registrado a mano o devuelto) y escribe en la nota qué hiciste.
+          </p>
+        </HojaAccion>
+      ) : null}
+    </section>
   );
 }

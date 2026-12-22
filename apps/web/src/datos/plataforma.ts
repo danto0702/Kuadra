@@ -78,6 +78,8 @@ export interface Resumen {
   organizaciones: Record<EstadoSuscripcion, number>;
   solicitudes_nuevas: number;
   pagos_por_confirmar: number;
+  /** Puede faltar si el servidor aún no tiene el pago en línea. */
+  en_linea_por_revisar?: number;
   vencen_7_dias: number;
   ingreso_mes: number;
   mensual_recurrente: number;

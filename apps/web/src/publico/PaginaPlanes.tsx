@@ -62,7 +62,7 @@ const PREGUNTAS = [
   ['¿Cuentan las rutas que desactivo?', 'No. Una ruta desactivada no ocupa cupo en tu plan.'],
   [
     '¿Cómo se paga?',
-    'Hoy pagas por transferencia y reportas el pago desde la app; lo confirmamos a mano. No hay cobros automáticos ni renovación automática.',
+    'Pagas por transferencia y reportas el pago desde la app; lo confirmamos a mano. Si la app muestra la opción de pago en línea, también puedes pagar por ahí: lo procesa Wompi en su propia página. No hay cobros automáticos ni renovación automática.',
   ],
   [
     '¿Kuadra presta dinero o cobra por mí?',

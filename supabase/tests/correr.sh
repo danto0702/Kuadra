@@ -146,6 +146,23 @@ R="$(carrera "$(cobro 88000000-0000-0000-0000-000000000901 55000000-0000-0000-00
              "$(cobro 88000000-0000-0000-0000-000000000902 55000000-0000-0000-0000-000000000162)")"
 comprobar "$R" 23505 "select count(*) = 1 from kuadra.pagos where referencia = 'CARRERA-1'" \
   "(concurrencia) la misma referencia en dos cobros a la vez entra una sola vez"
+# La misma transaccion confirmada dos veces a la vez (aviso y vuelta del pago): un pago, un periodo.
+confirmar() { # $1 = org; $2 = id de la transaccion
+  echo "set local role service_role; select kuadra.confirmar_pago_en_linea(referencia, '$2', 'APPROVED', monto * 100, 'COP', 'CARD', false) from kuadra.pagos_en_linea where org_id = '22000000-0000-0000-0000-000000000$1'"
+}
+un_periodo() { # $1 = org; $2 = estado del intento
+  echo "select (select count(*) from kuadra.pagos_suscripcion where org_id = o.id and estado = 'confirmado') = 1
+          and (select vigente_hasta = kuadra.fin_periodo(vigente_desde, 'mensual') from kuadra.suscripciones where org_id = o.id)
+          and (select estado = '$2' from kuadra.pagos_en_linea where org_id = o.id)
+     from kuadra.organizaciones o where o.id = '22000000-0000-0000-0000-000000000$1'"
+}
+# (la sesion B usa begin/commit para que "set local role" tenga efecto)
+R="$(carrera "$(confirmar 210 t1)" "begin; $(confirmar 210 t1); commit;")"
+comprobar "$R" '"estado": "aprobado"' "$(un_periodo 210 aprobado)" \
+  "(concurrencia) dos confirmaciones de la misma transaccion: un pago y un periodo"
+R="$(carrera "$(confirmar 211 t2)" "begin; $(confirmar 211 t3); commit;")"
+comprobar "$R" '"motivo": "duplicado"' "$(un_periodo 211 por_revisar)" \
+  "(concurrencia) dos transacciones aprobadas a la vez: un periodo y duplicado"
 cat "$SALIDA8"
 
 for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8"; do

@@ -5,6 +5,8 @@
 import { sumarDias } from '@kuadra/dominio';
 import { ErrorApi } from './api';
 import { CONTRASENA_DEMO, CORREO_DEMO } from './demo';
+import { MINIMO_EN_LINEA } from './pagosEnLinea';
+import type { PagoEnLineaPlataforma, ResultadoSimulado } from './pagosEnLinea';
 import type {
   Ajustes,
   ApiPlataforma,
@@ -62,6 +64,7 @@ interface Empresa {
 }
 
 type PagoDemo = PagoPlan & { anterior?: Estado };
+type IntentoDemo = Omit<PagoEnLineaPlataforma, 'org_nombre'> & { pruebas: boolean };
 type Fila = Record<string, unknown>;
 
 const plan = (
@@ -155,6 +158,8 @@ export class SuscripcionDemo {
     },
   ];
   private readonly empresas: Empresa[] = [];
+  /** Intentos de pago en línea (simulados). */
+  readonly enLinea: IntentoDemo[] = [];
   private sesionPlataforma = false;
   private contador = 0;
 
@@ -452,6 +457,11 @@ export class SuscripcionDemo {
       exigirAdmin(args.p_org_id);
       return { valor: this.calculo(args) };
     }
+    if (nombre === 'estado_pago_en_linea') {
+      exigirAdmin(args.p_org_id);
+      const { estado, monto } = this.estadoEnLinea(args.p_org_id, args.p_referencia);
+      return { valor: { estado, monto } };
+    }
     if (nombre === 'reportar_pago_suscripcion') {
       const p = args.p as Fila;
       exigirAdmin(p.org_id);
@@ -496,6 +506,101 @@ export class SuscripcionDemo {
     return id;
   }
 
+  // ----------------------------------------------------------- pago en línea
+  private referenciaNueva(): string {
+    this.contador += 1;
+    return `KUA-${this.contador.toString(16).padStart(32, '0')}`;
+  }
+
+  crearEnLinea(p: Fila, pruebas: boolean): { referencia: string; monto: number } {
+    if (p.org_id !== this.ctx.orgId) throw sinPermiso();
+    const precio = this.precio(p.org_id, p.plan, p.ciclo, p.rutas_adicionales);
+    this.exigirCabe(this.empresa(p.org_id), texto(p.plan), Number(p.rutas_adicionales ?? 0));
+    if (precio.cambio && precio.credito >= precio.base + precio.adicionales) {
+      throw error('Escríbenos para hacer este cambio', '55000');
+    }
+    if (precio.total < MINIMO_EN_LINEA) {
+      throw error('El valor es muy bajo para pagar en línea', '55000');
+    }
+    const intento = this.intento(this.referenciaNueva(), p, precio.total, pruebas);
+    this.enLinea.push(intento);
+    return { referencia: intento.referencia, monto: intento.monto };
+  }
+
+  private intento(referencia: string, p: Fila, monto: number, pruebas: boolean): IntentoDemo {
+    return {
+      referencia,
+      org_id: texto(p.org_id),
+      estado: 'creado',
+      monto,
+      motivo: null,
+      plan_codigo: texto(p.plan),
+      ciclo: p.ciclo as Ciclo,
+      rutas_adicionales: Number(p.rutas_adicionales ?? 0),
+      wompi_id: null,
+      medio: null,
+      creado_en: new Date(this.ctx.ahora()).toISOString(),
+      nota_cierre: null,
+      pruebas,
+    };
+  }
+
+  /** Lo que haría Wompi: un pago aprobado se aplica solo, o queda por revisar. */
+  resolverEnLinea(referencia: string, resultado: ResultadoSimulado): string {
+    const i = this.enLinea.find((x) => x.referencia === referencia);
+    if (!i) throw error('Pago no encontrado', 'P0002', 404);
+    i.wompi_id = `demo-${referencia.slice(-8)}`;
+    i.medio = 'CARD';
+    if (resultado === 'rechazado') i.estado = 'rechazado';
+    if (resultado === 'por_revisar')
+      Object.assign(i, { estado: 'por_revisar', motivo: 'suscripcion_cambiada' });
+    if (resultado === 'aprobado') this.aplicarEnLinea(i);
+    return i.wompi_id;
+  }
+
+  private aplicarEnLinea(i: IntentoDemo): void {
+    const revisar = (motivo: string) => Object.assign(i, { estado: 'por_revisar', motivo });
+    if (i.pruebas) return void revisar('prueba');
+    if (this.pagos.some((x) => x.org_id === i.org_id && x.estado === 'reportado')) {
+      return void revisar('reporte_pendiente');
+    }
+    const precio = this.precio(i.org_id, i.plan_codigo, i.ciclo, i.rutas_adicionales);
+    const pago = this.nuevoPago(
+      {
+        id: i.referencia,
+        org_id: i.org_id,
+        plan: i.plan_codigo,
+        ciclo: i.ciclo,
+        rutas_adicionales: i.rutas_adicionales,
+        medio: 'wompi',
+        referencia: i.referencia,
+      },
+      i.monto,
+      precio,
+    );
+    try {
+      this.confirmar(pago);
+    } catch {
+      return void revisar('rutas');
+    }
+    this.pagos.push(pago);
+    i.estado = 'aprobado';
+  }
+
+  /** Para las pruebas: un intento ya terminado, como si se volviera de Wompi tras recargar. */
+  sembrarEnLinea(referencia: string, resultado: ResultadoSimulado): void {
+    const datos = { org_id: this.ctx.orgId, plan: 'negocio', ciclo: 'mensual' };
+    this.enLinea.push(this.intento(referencia, datos, 179_000, false));
+    this.resolverEnLinea(referencia, resultado);
+  }
+
+  estadoEnLinea(orgId: unknown, referencia: unknown): IntentoDemo {
+    if (orgId !== this.ctx.orgId) throw sinPermiso();
+    const i = this.enLinea.find((x) => x.referencia === referencia && x.org_id === orgId);
+    if (!i) throw error('Pago no encontrado', 'P0002', 404);
+    return i;
+  }
+
   // -------------------------------------------------------------- plataforma
   private sembrarPlataforma(): void {
     const hoy = this.ctx.hoy();
@@ -535,6 +640,18 @@ export class SuscripcionDemo {
         179_000,
         { ...this.precio(this.empresas[2]!.id, 'negocio', 'mensual', 0) },
       ),
+    });
+    this.enLinea.push({
+      ...this.intento(
+        this.referenciaNueva(),
+        { org_id: this.empresas[1]!.id, plan: 'negocio', ciclo: 'mensual' },
+        179_000,
+        false,
+      ),
+      estado: 'por_revisar',
+      motivo: 'duplicado',
+      wompi_id: 'demo-ficticia-1',
+      medio: 'PSE',
     });
     const solicitud = (
       n: number,
@@ -609,6 +726,7 @@ export class SuscripcionDemo {
           },
           solicitudes_nuevas: this.solicitudes.filter((s) => s.estado === 'nueva').length,
           pagos_por_confirmar: this.pagos.filter((x) => x.estado === 'reportado').length,
+          en_linea_por_revisar: this.enLinea.filter((x) => x.estado === 'por_revisar').length,
           vencen_7_dias: filas.filter(
             (f) => (f.estado === 'prueba' || f.estado === 'activa') && f.dias_restantes <= 7,
           ).length,
@@ -641,6 +759,23 @@ export class SuscripcionDemo {
           .filter((x) => !args.p_estado || x.estado === args.p_estado)
           .map((x) => ({ ...this.pagoPublico(x), org_nombre: this.empresa(x.org_id).nombre }))
           .reverse();
+      case 'plataforma_en_linea':
+        return this.enLinea
+          .filter((x) => !args.p_estado || x.estado === args.p_estado)
+          .map((x) => ({ ...x, org_nombre: this.empresa(x.org_id).nombre }))
+          .reverse();
+      case 'plataforma_cerrar_en_linea': {
+        const nota = texto(args.p_nota);
+        if (!nota) throw error('La nota es obligatoria', '22023');
+        const i = this.enLinea.find((x) => x.referencia === args.p_referencia);
+        if (!i || i.estado !== 'por_revisar') {
+          throw error('Solo se cierra un pago por revisar', '55000');
+        }
+        i.estado = 'cerrado';
+        i.nota_cierre = nota;
+        this.evento('cerrar_en_linea', i.org_id, { nota });
+        return null;
+      }
       case 'plataforma_registrar_pago': {
         const id = texto(p.id);
         if (this.pagos.some((x) => x.id === id)) return id;

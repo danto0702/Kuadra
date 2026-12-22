@@ -2,7 +2,7 @@
 // CAPTURAS=1 guarda las pantallas en docs/capturas.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { abrirDemo, entrarConDemo, RAIZ_WEB, URL_BASE } from './comun.mjs';
+import { abrirDemo, entrarConDemo, RAIZ_WEB, tecleaPin, URL_BASE } from './comun.mjs';
 
 async function captura(pagina, nombre) {
   if (process.env.CAPTURAS !== '1') return;
@@ -251,6 +251,17 @@ async function panel(navegador, ventana, sufijo, ok, sinDesbordamiento) {
     await captura(pagina, `plataforma-${nombre.toLowerCase()}-${sufijo}`);
   }
 
+  await abrir('Pagos');
+  await pagina.getByRole('button', { name: /^Cerrar pago en línea de/ }).click();
+  hoja = pagina.getByRole('dialog');
+  await hoja.getByRole('button', { name: 'Cerrar pago' }).click();
+  await hoja.getByText('Escribe la nota.').waitFor();
+  await revisar(pagina, `cerrar pago en línea ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `wompi-cerrar-${sufijo}`);
+  await hoja.getByLabel('Nota de cierre').fill('Devuelto en Wompi (ficticio)');
+  await hoja.getByRole('button', { name: 'Cerrar pago' }).click();
+  await pagina.getByText('No hay pagos por revisar.').waitFor();
+
   await abrir('Solicitudes');
   const generar = pagina.getByRole('button', { name: /^Generar enlace para/ });
   await generar.first().waitFor();
@@ -271,6 +282,68 @@ async function panel(navegador, ventana, sufijo, ok, sinDesbordamiento) {
   await ctx.close();
 }
 
+/** Pago en línea simulado (`&wompi=1`): nunca se sale de la app. */
+async function pagoEnLinea(navegador, ventana, sufijo, ok, sinDesbordamiento) {
+  const ctx = await navegador.newContext({ viewport: ventana });
+  const pagina = await abrirDemo(ctx, '&wompi=1');
+  await entrarConDemo(pagina);
+  await ir(pagina, '/plan');
+  const boton = pagina.getByRole('button', { name: 'Pagar con tarjeta, PSE o Nequi por Wompi' });
+  const aviso = pagina.getByTestId('regreso-pago');
+  const pagar = async (resultado) => {
+    await boton.click();
+    const hoja = pagina.getByRole('dialog');
+    await hoja.getByRole('button', { name: resultado }).click();
+    await hoja.waitFor({ state: 'detached' });
+  };
+  const llegaA = async (estado) => {
+    await pagina.locator(`[data-testid="regreso-pago"][data-estado="${estado}"]`).waitFor();
+    await pagina.waitForFunction(() => window.location.search === '');
+  };
+  await boton.waitFor();
+  await revisar(pagina, `pago en línea ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `wompi-plan-${sufijo}`);
+
+  await pagar('Rechazar pago');
+  await llegaA('rechazado');
+  await revisar(pagina, `pago rechazado ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `wompi-rechazado-${sufijo}`);
+
+  await pagar('Dejar pendiente');
+  await llegaA('creado');
+  await aviso.getByRole('button', { name: 'Revisar' }).waitFor();
+  await captura(pagina, `wompi-pendiente-${sufijo}`);
+
+  await pagar('Aprobar pago');
+  await llegaA('aprobado');
+  await pagina.getByTestId('plan-estado').filter({ hasText: 'Activa' }).waitFor();
+  await revisar(pagina, `pago aprobado ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `wompi-aprobado-${sufijo}`);
+
+  await pagar('Dejar por revisar');
+  await llegaA('por_revisar');
+  await aviso.getByText(/No pagues otra vez/).waitFor();
+  assert.equal(await boton.count(), 0, 'con un pago por revisar no se ofrece pagar otra vez');
+  await revisar(pagina, `pago por revisar ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `wompi-por-revisar-${sufijo}`);
+
+  // Vuelta de Wompi con la app cerrada: la dirección se conserva hasta poner el PIN.
+  const referencia = `KUA-${'b'.repeat(32)}`;
+  await pagina.goto(`${URL_BASE}/plan?pago=${referencia}&id=demo-1`);
+  await pagina.getByText(/Escribe tu PIN/).waitFor();
+  assert.ok(pagina.url().includes(`pago=${referencia}`));
+  // La demostración vive en memoria: al recargar se vuelve a crear el intento.
+  await pagina.evaluate((r) => window.__kuadraDemo.pagosEnLinea.sembrar(r, 'aprobado'), referencia);
+  await tecleaPin(pagina, '123456');
+  await llegaA('aprobado');
+  await aviso.getByText(referencia).waitFor();
+  await captura(pagina, `wompi-regreso-${sufijo}`);
+  await aviso.getByRole('button', { name: 'Cerrar aviso' }).click();
+  await aviso.waitFor({ state: 'detached' });
+  ok(`pago en línea (${sufijo}): aprobado, rechazado, pendiente, por revisar y regreso bloqueado`);
+  await ctx.close();
+}
+
 export async function e2ePlan(navegador, ok, sinDesbordamiento) {
   for (const [sufijo, ventana] of [
     ['movil', { width: 390, height: 844 }],
@@ -285,5 +358,6 @@ export async function e2ePlan(navegador, ok, sinDesbordamiento) {
     await ctx.close();
     await pausaYSoloLectura(navegador, ventana, sufijo, ok, sinDesbordamiento);
     await panel(navegador, ventana, sufijo, ok, sinDesbordamiento);
+    await pagoEnLinea(navegador, ventana, sufijo, ok, sinDesbordamiento);
   }
 }

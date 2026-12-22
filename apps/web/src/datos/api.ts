@@ -1,4 +1,5 @@
 import type { ApiAdmin } from './admin';
+import type { ApiPagos } from './pagosEnLinea';
 import type { ApiPlataforma } from './plataforma';
 import type { ContextoOrg, DescargaRuta, RespuestaAcceso, TablaServidor, Tokens } from './tipos';
 
@@ -29,6 +30,8 @@ export interface ApiKuadra {
   readonly admin: ApiAdmin;
   /** Panel de plataforma, con su propia sesión. */
   readonly plataforma: ApiPlataforma;
+  /** Pago en línea de la suscripción (función `kuadra-pagos`). */
+  readonly pagos: ApiPagos;
   /** Usuario + PIN contra kuadra-acceso. Lanza ErrorApi (401 credenciales, 423 bloqueado, 429). */
   acceso(usuario: string, pin: string): Promise<RespuestaAcceso>;
   /** Entrega a la API los tokens de una sesión ya existente (tras desbloquear con el PIN). */

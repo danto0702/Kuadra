@@ -8,13 +8,13 @@ import { Cargando, useConsulta } from './comunes';
 
 export function PanelResumen() {
   const { datos, error, cargar } = useConsulta<Resumen>('plataforma_resumen');
-  const cifra = (etiqueta: string, valor: string | number, a?: string) => (
+  const cifra = (etiqueta: string, valor: string | number, a?: string, enlace?: string) => (
     <Tarjeta className="panel__cifra" como="li">
       <span className="pagina__apoyo">{etiqueta}</span>
       <strong className="cifra">{valor}</strong>
       {a ? (
         <Link to={a} className="enlace-plan">
-          Revisar {etiqueta.toLowerCase()}
+          {enlace ?? `Revisar ${etiqueta.toLowerCase()}`}
         </Link>
       ) : null}
     </Tarjeta>
@@ -27,6 +27,14 @@ export function PanelResumen() {
         <>
           <ul className="panel__cifras" aria-label="Indicadores">
             {cifra('Pagos por confirmar', datos.pagos_por_confirmar, '/plataforma/pagos')}
+            {datos.en_linea_por_revisar !== undefined
+              ? cifra(
+                  'En línea por revisar',
+                  datos.en_linea_por_revisar,
+                  '/plataforma/pagos',
+                  'Ver pagos en línea',
+                )
+              : null}
             {cifra('Solicitudes nuevas', datos.solicitudes_nuevas, '/plataforma/solicitudes')}
             {cifra('Vencen en 7 días', datos.vencen_7_dias)}
             {cifra('Ingreso de este mes', pesosTxt(datos.ingreso_mes))}

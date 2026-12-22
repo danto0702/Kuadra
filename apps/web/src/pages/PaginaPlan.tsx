@@ -5,6 +5,8 @@ import { useApp } from '../app/contexto';
 import { useEnLinea } from '../app/useEnLinea';
 import { DesglosePrecio, TarjetasPlanes } from '../componentes/plan/Precios';
 import { PagoEnLinea } from '../componentes/plan/PagoEnLinea';
+import { RegresoPago } from '../componentes/plan/RegresoPago';
+import type { Vista } from '../componentes/plan/RegresoPago';
 import { AvisoError, SinSenal } from '../componentes/SinSenal';
 import { mensajeServidor } from '../datos/errores';
 import { aEntero, fechaCorta, pesosTxt } from '../datos/formato';
@@ -24,6 +26,7 @@ export function PaginaPlan() {
   const esAdmin = contexto?.rol === 'admin';
   const [datos, setDatos] = useState<MiSuscripcion | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [vistaPago, setVistaPago] = useState<Vista | null>(null);
 
   const cargar = useCallback(async () => {
     if (!orgId || !esAdmin) return;
@@ -43,10 +46,20 @@ export function PaginaPlan() {
     if (enLinea) void cargar();
   }, [cargar, enLinea]);
 
+  const regreso = (
+    <RegresoPago
+      ajustes={datos?.ajustes}
+      enLinea={enLinea}
+      onAprobado={() => void cargar()}
+      onVista={setVistaPago}
+    />
+  );
+
   if (!esAdmin) {
     return (
       <>
         <h1 className="pagina__titulo">Mi plan</h1>
+        {regreso}
         <p className="banner" role="alert">
           <Icono id="lock" />
           <span>El plan lo maneja el administrador de tu empresa. Avísale si necesitas algo.</span>
@@ -58,6 +71,7 @@ export function PaginaPlan() {
   return (
     <>
       <h1 className="pagina__titulo">Mi plan</h1>
+      {regreso}
       {!enLinea ? <SinSenal para="ver y pagar tu plan" /> : null}
       <AvisoError texto={error} />
       {error ? (
@@ -71,7 +85,12 @@ export function PaginaPlan() {
         </Boton>
       ) : null}
       {datos ? (
-        <Contenido datos={datos} recargar={cargar} enLinea={enLinea} />
+        <Contenido
+          datos={datos}
+          recargar={cargar}
+          enLinea={enLinea}
+          pagoEnRevision={vistaPago === 'por_revisar'}
+        />
       ) : enLinea && !error ? (
         <p className="pagina__apoyo">Cargando…</p>
       ) : null}
@@ -83,10 +102,12 @@ function Contenido({
   datos,
   recargar,
   enLinea,
+  pagoEnRevision,
 }: {
   datos: MiSuscripcion;
   recargar(): Promise<void>;
   enLinea: boolean;
+  pagoEnRevision: boolean;
 }) {
   const s = datos.suscripcion;
   const actual = datos.planes.find((p) => p.codigo === s.plan.codigo);
@@ -244,7 +265,18 @@ function Contenido({
             'Escríbenos y te indicamos dónde hacer el pago de tu plan.'}
         </p>
         <Contacto datos={datos} />
-        <PagoEnLinea />
+        {pagoEnRevision ? null : (
+          <PagoEnLinea
+            orgId={s.org_id}
+            plan={planCodigo}
+            ciclo={ciclo}
+            adicionales={extra}
+            total={precio?.total ?? null}
+            permitido={!porEscrito && cabe}
+            reportePendiente={!!pendiente}
+            enLinea={enLinea}
+          />
+        )}
         {pendiente ? (
           <p className="pagina__apoyo">
             Ya reportaste un pago. Cuando lo confirmemos podrás reportar otro.

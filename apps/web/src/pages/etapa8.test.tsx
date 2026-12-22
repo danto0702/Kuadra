@@ -10,7 +10,7 @@ describe('mi plan', () => {
   it('muestra el estado, calcula el precio y reporta un pago que queda pendiente', async () => {
     const { api } = await montarConSesion('/plan');
     expect(await screen.findByTestId('plan-estado')).toHaveTextContent('En prueba');
-    expect(screen.getByText(/no se renueva solo/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/no se renueva solo/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Wompi/i)).not.toBeInTheDocument();
     expect(await screen.findByTestId('total-plan')).toHaveTextContent('$');
     await userEvent.selectOptions(screen.getByLabelText(/Medio/), 'Nequi');

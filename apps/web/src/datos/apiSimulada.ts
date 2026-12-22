@@ -7,6 +7,7 @@ import { AdminDemo } from './adminDemo';
 import { crearCreditoDemo } from './creditosDemo';
 import { SuscripcionDemo } from './suscripcionDemo';
 import type { VarianteDemo } from './suscripcionDemo';
+import type { ApiPagos, ResultadoSimulado } from './pagosEnLinea';
 import type { ApiPlataforma } from './plataforma';
 import type { CreditoDemo } from './creditosDemo';
 import { ErrorApi } from './api';
@@ -62,6 +63,8 @@ export interface OpcionesSimulada {
   suscripcion?: VarianteDemo;
   /** La cuenta de demostración también administra la plataforma. */
   plataforma?: boolean;
+  /** Pago en línea simulado; sin esto se comporta como sin llaves (no se ofrece). */
+  wompi?: 'activo' | 'pruebas';
 }
 
 /** Funciones que registran: en solo lectura el servidor las rechaza. */
@@ -157,7 +160,8 @@ export class ApiSimulada implements ApiKuadra {
   private readonly clientes: Cliente[] = [];
   private readonly creditos: CreditoDemo[] = [];
   private readonly cuotas: Cuota[] = [];
-  private readonly pagos: PagoServidor[] = [];
+  private readonly cobros: PagoServidor[] = [];
+  readonly pagos: Required<ApiPagos>;
   private readonly asignaciones = new Map<string, Array<{ cuotaId: string; monto: number }>>();
   private readonly org: Organizacion;
   private readonly cantidadRutas: number;
@@ -175,6 +179,8 @@ export class ApiSimulada implements ApiKuadra {
   /** Planes, suscripción y panel de plataforma. */
   readonly suscripcion: SuscripcionDemo;
   readonly plataforma: ApiPlataforma;
+  /** Pago en línea de la demostración: nunca sale de la app. */
+  readonly pagosEnLinea: { sembrar(referencia: string, resultado: ResultadoSimulado): void };
   /** Archivos del bucket: path -> contenido (o URL ya lista, en los ficticios). */
   readonly archivos = new Map<string, Blob | string>();
 
@@ -205,7 +211,7 @@ export class ApiSimulada implements ApiKuadra {
       perfil: ID_PERFIL,
       config: () => this.org.config,
       pagosDe: (sesion) =>
-        this.pagos
+        this.cobros
           .filter((p) => p.sesion_caja_id === sesion)
           .map((p) => ({
             monto: p.monto,
@@ -243,6 +249,26 @@ export class ApiSimulada implements ApiKuadra {
       usuarios: () => this.admin.personas.filter((p) => p.activo).length,
     });
     this.plataforma = this.suscripcion.api;
+    const pruebas = opciones.wompi === 'pruebas';
+    this.pagos = {
+      disponible: async () => {
+        await this.pasar();
+        return { disponible: !!opciones.wompi, pruebas };
+      },
+      crear: async (datos) => {
+        await this.pasar();
+        return { url: '', ...this.suscripcion.crearEnLinea({ ...datos }, pruebas) };
+      },
+      verificar: async ({ org_id, referencia }) => {
+        await this.pasar();
+        return { estado: this.suscripcion.estadoEnLinea(org_id, referencia).estado };
+      },
+      simular: async (referencia, resultado) =>
+        this.suscripcion.resolverEnLinea(referencia, resultado),
+    };
+    this.pagosEnLinea = {
+      sembrar: (referencia, resultado) => this.suscripcion.sembrarEnLinea(referencia, resultado),
+    };
     this.sembrar(vacia ? 0 : (opciones.clientes ?? 12));
     sembrarEmpresa(this.admin, this.rol, vacia);
     if (!vacia) this.sembrarRutas(opciones);
@@ -261,7 +287,7 @@ export class ApiSimulada implements ApiKuadra {
         );
       }
       // Lo que entró a la cuenta del cobrador es de una jornada que ya cerró cuadrada.
-      const digitales = this.pagos
+      const digitales = this.cobros
         .filter((p) => p.sesion_caja_id === ID_SESION_CERRADA)
         .reduce((s, p) => s + p.monto, 0);
       const principal = this.caja.rutas[0];
@@ -353,7 +379,7 @@ export class ApiSimulada implements ApiKuadra {
   private contextoReportes(): ContextoReportes {
     const h = this.historia;
     const sesiones = new Map(this.caja.sesiones.map((s) => [s.id, s.fecha]));
-    const pagos: PagoRep[] = this.pagos.map((p) => {
+    const pagos: PagoRep[] = this.cobros.map((p) => {
       const instantes = [p.client_created_at, p.synced_at]
         .filter(Boolean)
         .map((x) => Date.parse(String(x)));
@@ -510,11 +536,11 @@ export class ApiSimulada implements ApiKuadra {
       if (c) c.pagado += a.monto;
     }
     this.asignaciones.set(pago.id, asignaciones);
-    this.pagos.push(pago);
+    this.cobros.push(pago);
   }
 
   private vigentes(): PagoServidor[] {
-    return this.pagos.filter((p) => !p.anulado_en && p.estado_verificacion !== 'rechazado');
+    return this.cobros.filter((p) => !p.anulado_en && p.estado_verificacion !== 'rechazado');
   }
 
   private revertir(pago: PagoServidor): void {
@@ -562,7 +588,7 @@ export class ApiSimulada implements ApiKuadra {
           hoyISO(Date.parse(String(p.synced_at)), this.org.zona_horaria) === hoy &&
           despues(p.synced_at),
       ) as DescargaRuta['pagos_sesion'],
-      rechazos: this.pagos
+      rechazos: this.cobros
         .filter((p) => p.estado_verificacion === 'rechazado' && despues(p.verificado_en))
         .map((p): Rechazo => ({
           id: p.id,
@@ -582,7 +608,7 @@ export class ApiSimulada implements ApiKuadra {
     if (this.rol !== 'admin' && this.rol !== 'supervisor') {
       throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
     }
-    const pago = this.pagos.find((p) => p.id === args.p_pago_id);
+    const pago = this.cobros.find((p) => p.id === args.p_pago_id);
     if (!pago) throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
     if (pago.estado_verificacion !== 'por_verificar' || pago.anulado_en) {
       throw new ErrorApi(400, 'El pago no esta pendiente de verificacion', '55000');
@@ -626,7 +652,7 @@ export class ApiSimulada implements ApiKuadra {
   private propuestaDe(pago: PagoServidor) {
     if (pago.cuenta_destino !== 'cobrador') return { aplica: false, reintegro: 0 };
     const cerrada = this.caja.sesiones.find((s) => s.id === pago.sesion_caja_id)?.cerrada_en;
-    const previos = this.pagos
+    const previos = this.cobros
       .filter(
         (p) =>
           p.id !== pago.id &&
@@ -644,7 +670,7 @@ export class ApiSimulada implements ApiKuadra {
       throw new ErrorApi(403, 'Credito no encontrado o sin permiso', '42501');
     }
     const id = String(p.id);
-    if (this.pagos.some((x) => x.id === id)) return id;
+    if (this.cobros.some((x) => x.id === id)) return id;
     const credito = this.creditos.find((c) => c.id === p.credito_id);
     if (!credito) throw new ErrorApi(403, 'Credito no encontrado o sin permiso', '42501');
     const monto = Number(p.monto);
@@ -654,7 +680,7 @@ export class ApiSimulada implements ApiKuadra {
     }
     const digital = p.metodo === 'digital';
     const grupo = String(p.grupo_pago_id ?? id);
-    const previo = this.pagos.find(
+    const previo = this.cobros.find(
       (x) =>
         x.grupo_pago_id === grupo && x.cliente_id === credito.cliente_id && x.origen === 'oficina',
     );
@@ -952,7 +978,7 @@ export class ApiSimulada implements ApiKuadra {
       cuotas: this.cuotas.filter((c) => c.valor - c.pagado > 0 && idsConSaldo.has(c.credito_id)),
       plantillas: this.admin.plantillas.filter((p) => p.activa).map((p) => ({ ...p })),
       pagos_sesion: (this.cajaAbierta
-        ? this.pagos.filter((x) => x.sesion_caja_id === sesionId && !x.anulado_en)
+        ? this.cobros.filter((x) => x.sesion_caja_id === sesionId && !x.anulado_en)
         : []) as DescargaRuta['pagos_sesion'],
       pagos_oficina: novedades.pagos_oficina.filter((p) => (p as Fila).ruta_id === rutaId),
       rechazos: novedades.rechazos,
@@ -1015,7 +1041,7 @@ export class ApiSimulada implements ApiKuadra {
     if (plan) return plan.valor;
     if (RPC_QUE_REGISTRAN.has(nombre)) this.suscripcion.exigirVigente();
     if (nombre === 'anular_pago') {
-      const pago = this.pagos.find((p) => p.id === args.p_pago_id);
+      const pago = this.cobros.find((p) => p.id === args.p_pago_id);
       if (!pago) throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
       if (pago.anulado_en) throw new ErrorApi(400, 'El pago ya está anulado', '22023');
       if (!String(args.p_motivo ?? '').trim()) {
@@ -1046,7 +1072,7 @@ export class ApiSimulada implements ApiKuadra {
       if (this.rol !== 'admin' && this.rol !== 'supervisor') {
         throw new ErrorApi(403, 'Sin permiso para ver la bandeja de verificacion', '42501');
       }
-      return bandejaDemo(args, this.pagos, this.clientes, this.cuotas, this.archivos, (s) =>
+      return bandejaDemo(args, this.cobros, this.clientes, this.cuotas, this.archivos, (s) =>
         this.caja.estaCerrada(s),
       );
     }
@@ -1055,7 +1081,7 @@ export class ApiSimulada implements ApiKuadra {
       if (this.rol !== 'admin' && this.rol !== 'supervisor') {
         throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
       }
-      const pago = this.pagos.find((p) => p.id === args.p_pago_id);
+      const pago = this.cobros.find((p) => p.id === args.p_pago_id);
       if (!pago) throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');
       return this.propuestaDe(pago);
     }

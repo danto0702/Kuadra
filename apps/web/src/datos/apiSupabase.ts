@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AdminSupabase } from './adminSupabase';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
+import { pagosSupabase } from './pagosSupabase';
+import type { ApiPagos } from './pagosEnLinea';
 import { PlataformaSupabase } from './plataformaSupabase';
 import type { ContextoOrg, DescargaRuta, RespuestaAcceso, TablaServidor, Tokens } from './tipos';
 
@@ -36,6 +38,7 @@ export class ApiSupabase implements ApiKuadra {
   private readonly oyentes = new Set<(t: Tokens) => void>();
   readonly admin: AdminSupabase;
   readonly plataforma: PlataformaSupabase;
+  readonly pagos: ApiPagos;
 
   constructor(
     private readonly url: string = URL_SUPABASE,
@@ -48,6 +51,10 @@ export class ApiSupabase implements ApiKuadra {
     });
     this.admin = new AdminSupabase(this.cliente, url, clave);
     this.plataforma = new PlataformaSupabase(url, clave);
+    this.pagos = pagosSupabase(url, clave, async () => {
+      const { data } = await this.cliente.auth.getSession();
+      return data.session?.access_token;
+    });
     this.cliente.auth.onAuthStateChange((evento, sesion) => {
       if ((evento === 'TOKEN_REFRESHED' || evento === 'SIGNED_IN') && sesion) {
         const t: Tokens = {

@@ -27,6 +27,7 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 | `20261220000600_kuadra_acceso_y_ruta.sql`      | Etapa 3A: `crear_organizacion`, `mis_contextos`, `descargar_ruta`, tabla `intentos_acceso`, `acceso_preparar` y `acceso_registrar`; columnas `organizaciones.creada_por`, `perfiles.bloqueos_consecutivos` y `perfiles.sesiones_revocadas_en`. |
 | `20261222001100_kuadra_suscripciones.sql`      | Etapa 8: planes, suscripciones, pagos, solo lectura (`KU402`), límite de rutas (`KU403`), plataforma, solicitudes y activación.                                                                                                                |
 | `20261222001200_kuadra_varios_creditos.sql`    | Varios créditos por cliente: misma referencia entre las partes de un cobro, `grupo_pago_id` en oficina y bandeja por grupo.                                                                                                                    |
+| `20261222001300_kuadra_pagos_en_linea.sql`     | Pago en línea con Wompi: intentos, confirmación única y lista por revisar.                                                                                                                                                                     |
 
 `20261222000700_kuadra_verificacion.sql` (etapa 4): bandeja de verificación, `registrar_pago_oficina`, `novedades_ruta`, `descargar_ruta` ampliada, bucket `kuadra-comprobantes` y sus dos políticas en `storage.objects`. Contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa4.sql` (base `kuadra_test4`).
 
@@ -230,5 +231,17 @@ supabase functions deploy kuadra-registro --no-verify-jwt
 Volver a desplegar también `kuadra-usuarios` (responde 402 en solo lectura; usa `org_solo_lectura`, de la misma migración).
 
 Archivos: `kuadra-registro/{index.ts,logica.ts}` y `_compartido/{cors,derivar,http,validacion}.ts`. Aplicar antes la migración `20261222001100`.
+
+### Función `kuadra-pagos`
+
+```bash
+supabase functions deploy kuadra-pagos --no-verify-jwt
+```
+
+Archivos: `kuadra-pagos/{index.ts,logica.ts}` y `_compartido/{cors,http,validacion}.ts`. Aplicar antes la migración `20261222001300`.
+
+Secretos: `KUADRA_WOMPI_PUBLICA`, `KUADRA_WOMPI_INTEGRIDAD` y `KUADRA_WOMPI_EVENTOS`, los tres del mismo ambiente (prueba o producción). Sin ellos el pago en línea no aparece.
+
+URL de eventos en Wompi: `https://<proyecto>.supabase.co/functions/v1/kuadra-pagos/eventos`. El proyecto ya tiene `wompi-webhook`, de otro producto: antes de cambiar la URL de una cuenta de Wompi compartida, comprobar que no la use. Reemplazarla dejaría a ese producto sin avisos.
 
 Al desplegar la migración, las empresas que ya existen empiezan una prueba de 14 días ese día. Después, completar en el panel las instrucciones de pago y el contacto.
