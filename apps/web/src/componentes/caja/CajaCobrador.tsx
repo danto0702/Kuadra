@@ -16,6 +16,7 @@ import { Boton, CampoTexto, CifraPesos, Hoja, Icono, Tarjeta, TecladoNumerico } 
 import { pesos } from '@kuadra/dominio';
 import { Diferencia, Ecuacion, MovimientosCuenta, Saldo } from './comunes';
 import { esDeMapa } from '../../datos/tipos';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 /** La caja del cobrador: todo funciona sin señal con lo guardado en el teléfono. */
 export function CajaCobrador() {
@@ -62,6 +63,7 @@ export function CajaCobrador() {
 function CajaAbierta({ caja }: { caja: SesionCajaServidor }) {
   const { db, entorno, sync } = useApp();
   const config = useConfig();
+  const { soloLectura } = useSuscripcion();
   const ciego = caja.arqueo_ciego ?? config.arqueo_ciego === true;
   const datos = useLiveQuery(() => cajaLocal(db, caja), [db, caja]);
   const porEnviar = useLiveQuery(
@@ -182,7 +184,7 @@ function CajaAbierta({ caja }: { caja: SesionCajaServidor }) {
               value={nota}
               onChange={(e) => setNota(e.target.value)}
             />
-            <Boton type="submit" variante="secundario">
+            <Boton type="submit" variante="secundario" disabled={soloLectura}>
               Registrar entrega
             </Boton>
           </form>
@@ -199,7 +201,11 @@ function CajaAbierta({ caja }: { caja: SesionCajaServidor }) {
         ) : null}
       </Tarjeta>
 
-      {precerrada ? null : <Boton onClick={() => setPrecerrando(true)}>Precerrar caja</Boton>}
+      {precerrada ? null : (
+        <Boton disabled={soloLectura} onClick={() => setPrecerrando(true)}>
+          Precerrar caja
+        </Boton>
+      )}
       {precerrando ? <HojaPrecierre onCerrar={() => setPrecerrando(false)} /> : null}
     </>
   );

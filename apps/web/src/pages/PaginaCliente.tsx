@@ -14,8 +14,10 @@ import { useRuta } from '../app/useRuta';
 import { enlaceWhatsApp, telefonoWhatsApp } from '../datos/comprobante';
 import { fechaCorta, horaCorta, pesosTxt } from '../datos/formato';
 import { TIPOS_NOVEDAD } from '../datos/operaciones';
+import { etiquetasCreditos } from '../datos/ruta';
 import { conComprobante } from '../datos/saldo';
 import { Boton, Icono, InsigniaEstado, Tarjeta } from '../ui';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 const ETIQUETA_CUOTA = { pendiente: 'Pendiente', parcial: 'Parcial', pagada: 'Pagada' } as const;
 const NOMBRE_NOVEDAD = new Map<string, string>(TIPOS_NOVEDAD);
@@ -23,6 +25,7 @@ const NOMBRE_NOVEDAD = new Map<string, string>(TIPOS_NOVEDAD);
 export function PaginaCliente() {
   const { id = '' } = useParams();
   const { db, contexto } = useApp();
+  const { soloLectura } = useSuscripcion();
   const { filas, caja, cargando, org } = useRuta();
   const fila = filas.find((f) => f.cliente.id === id);
   const novedades = useLiveQuery(
@@ -34,7 +37,8 @@ export function PaginaCliente() {
   const [oficina, setOficina] = useState(false);
   const [comprobante, setComprobante] = useState<string | null>(null);
   const [documentos, setDocumentos] = useState(false);
-  const [credito, setCredito] = useState<'nuevo' | 'renovar' | null>(null);
+  // 'nuevo' o el id del crédito que se renueva.
+  const [credito, setCredito] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const config = useConfig();
   const navegar = useNavigate();
@@ -54,9 +58,8 @@ export function PaginaCliente() {
   const nombre = c.apodo || c.nombre;
   const tel = c.telefono;
   const wa = telefonoWhatsApp(tel);
-  const cuotas = [...fila.cuotas].sort(
-    (a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero,
-  );
+  const varios = fila.creditos.length > 1;
+  const etiquetas = etiquetasCreditos(fila.creditos.map((x) => x.credito));
   const pagos = fila.pagosHoy;
   const gestion = esGestion(contexto?.rol);
   const puedePrestar =
@@ -107,7 +110,12 @@ export function PaginaCliente() {
           ) : null}
           {!tel ? <p className="pagina__apoyo">Sin teléfono registrado.</p> : null}
           {gestion && !sinSubir ? (
-            <Boton variante="secundario" icono="pen" onClick={() => setEditando(true)}>
+            <Boton
+              variante="secundario"
+              icono="pen"
+              disabled={soloLectura}
+              onClick={() => setEditando(true)}
+            >
               Editar datos
             </Boton>
           ) : null}
@@ -116,27 +124,72 @@ export function PaginaCliente() {
 
       <Tarjeta className="ficha__bloque" aria-labelledby="ficha-credito">
         <h2 id="ficha-credito" className="mas__subtitulo">
-          Crédito
+          {varios ? 'Créditos' : 'Crédito'}
         </h2>
         {fila.credito ? (
           <>
             <p>
-              Saldo <strong className="cifra">{pesosTxt(fila.saldoTotal)}</strong>
+              {varios ? 'Saldo total' : 'Saldo'}{' '}
+              <strong className="cifra">{pesosTxt(fila.saldoTotal)}</strong>
               {fila.diasMora > 0 ? ` · ${fila.diasMora} días de mora` : ''}
             </p>
-            <ul className="ficha__lista">
-              {cuotas.map((q) => (
-                <li key={q.id} className="ficha__fila">
-                  <span>
-                    Cuota {q.numero} · {fechaCorta(q.vencimiento)}
-                  </span>
-                  <span className="cifra">{pesosTxt(q.saldo)}</span>
-                  <span className={`ficha__estado ficha__estado--${q.estadoCuota}`}>
-                    {ETIQUETA_CUOTA[q.estadoCuota]}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {fila.creditos.map((x) => {
+              const nombreCredito = etiquetas.get(x.credito.id) ?? 'crédito';
+              const lista = (
+                <ul className="ficha__lista">
+                  {[...x.cuotas]
+                    .sort(
+                      (a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero,
+                    )
+                    .map((q) => (
+                      <li key={q.id} className="ficha__fila">
+                        <span>
+                          Cuota {q.numero} · {fechaCorta(q.vencimiento)}
+                        </span>
+                        <span className="cifra">{pesosTxt(q.saldo)}</span>
+                        <span className={`ficha__estado ficha__estado--${q.estadoCuota}`}>
+                          {ETIQUETA_CUOTA[q.estadoCuota]}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              );
+              return (
+                <div key={x.credito.id} className="credito" data-testid="credito">
+                  <h3>{nombreCredito}</h3>
+                  {/* Con un solo crédito el saldo y la mora ya están arriba. */}
+                  <p>
+                    {varios ? (
+                      <>
+                        Saldo <strong className="cifra">{pesosTxt(x.saldo)}</strong> ·{' '}
+                      </>
+                    ) : null}
+                    Próxima cuota <strong className="cifra">{pesosTxt(x.cuota.saldo)}</strong> el{' '}
+                    {fechaCorta(x.cuota.vencimiento)}
+                    {varios && x.diasMora > 0 ? ` · ${x.diasMora} días de mora` : ''}
+                  </p>
+                  {varios ? (
+                    <details>
+                      <summary>Ver cuotas</summary>
+                      {lista}
+                    </details>
+                  ) : (
+                    lista
+                  )}
+                  {puedePrestar && !sinSubir ? (
+                    <Boton
+                      variante="secundario"
+                      icono="file-check"
+                      disabled={soloLectura}
+                      onClick={() => setCredito(x.credito.id)}
+                      aria-label={varios ? `Renovar ${nombreCredito}` : undefined}
+                    >
+                      {varios ? 'Renovar' : 'Renovar crédito'}
+                    </Boton>
+                  ) : null}
+                </div>
+              );
+            })}
           </>
         ) : (
           <p className="pagina__apoyo">
@@ -147,7 +200,7 @@ export function PaginaCliente() {
         {fila.credito && fila.saldoTotal > 0 ? (
           <Boton
             icono="money"
-            disabled={!caja || caja.estado === 'precerrada'}
+            disabled={soloLectura || !caja || caja.estado === 'precerrada'}
             onClick={() => setCobrando(true)}
             aria-label={`Cobrar a ${nombre}`}
           >
@@ -155,7 +208,12 @@ export function PaginaCliente() {
           </Boton>
         ) : null}
         {esGestion(contexto?.rol) && fila.credito && fila.saldoTotal > 0 ? (
-          <Boton variante="secundario" icono="building" onClick={() => setOficina(true)}>
+          <Boton
+            variante="secundario"
+            icono="building"
+            disabled={soloLectura}
+            onClick={() => setOficina(true)}
+          >
             Registrar pago de oficina
           </Boton>
         ) : null}
@@ -163,9 +221,10 @@ export function PaginaCliente() {
           <Boton
             variante={fila.credito ? 'secundario' : 'primario'}
             icono="file-check"
-            onClick={() => setCredito(fila.credito ? 'renovar' : 'nuevo')}
+            disabled={soloLectura}
+            onClick={() => setCredito('nuevo')}
           >
-            {fila.credito ? 'Renovar crédito' : 'Nuevo crédito'}
+            Nuevo crédito
           </Boton>
         ) : null}
         {puedePrestar && sinSubir ? (
@@ -259,7 +318,12 @@ export function PaginaCliente() {
             ))}
           </ul>
         )}
-        <Boton variante="secundario" icono="flag" onClick={() => setNovedad(true)}>
+        <Boton
+          variante="secundario"
+          icono="flag"
+          disabled={soloLectura}
+          onClick={() => setNovedad(true)}
+        >
           Registrar novedad
         </Boton>
       </Tarjeta>
@@ -273,7 +337,7 @@ export function PaginaCliente() {
       {credito ? (
         <HojaCredito
           fila={fila}
-          renovar={credito === 'renovar'}
+          renovarId={credito === 'nuevo' ? null : credito}
           onCerrar={() => setCredito(null)}
         />
       ) : null}

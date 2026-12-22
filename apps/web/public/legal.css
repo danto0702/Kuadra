@@ -1,0 +1,195 @@
+/* Estilos de las páginas legales estáticas de Kuadra (mismos tokens que styles/tokens.css). */
+@font-face {
+  font-family: 'Geist Kuadra';
+  src: url('/fuentes/geist-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Bricolage Kuadra';
+  src: url('/fuentes/bricolage-grotesque-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: #fffdf7;
+  color: #1f1f1f;
+  font: 400 1rem/1.6 'Geist Kuadra', system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+h1,
+h2 {
+  font-family: 'Bricolage Kuadra', system-ui, sans-serif;
+  line-height: 1.15;
+}
+h1 {
+  font-size: clamp(1.8rem, 7vw, 2.8rem);
+  margin: 4px 0 8px;
+}
+h2 {
+  font-size: 1.3rem;
+  margin: 36px 0 8px;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+:focus-visible {
+  outline: 3px solid #1f1f1f;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(255, 193, 7, 0.65);
+  border-radius: 6px;
+}
+.ancho {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+main.ancho {
+  padding-top: 24px;
+  padding-bottom: 48px;
+}
+main:focus {
+  outline: none;
+  box-shadow: none;
+}
+.cabeza {
+  background: #1f1f1f;
+  color: #f4f1ea;
+}
+.cabeza .ancho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+}
+.cabeza :focus-visible {
+  outline-color: #f4f1ea;
+}
+.marca,
+.entrar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  text-decoration: none;
+  font-weight: 600;
+}
+.marca span {
+  font: 700 1.3rem 'Bricolage Kuadra', system-ui, sans-serif;
+}
+.marca small {
+  font: 500 0.8rem 'Geist Kuadra', system-ui, sans-serif;
+}
+.antetitulo {
+  margin: 0;
+  color: #7d5b00;
+  font-weight: 600;
+}
+.version {
+  margin: 0;
+  color: #5a5754;
+}
+.borrador {
+  background: #fff1c2;
+  border: 1px solid #7d5b00;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.indice {
+  background: #fff;
+  border: 1px solid #ece4cc;
+  border-radius: 22px;
+  padding: 8px 12px;
+}
+.indice ol {
+  margin: 0;
+  padding-left: 24px;
+}
+.indice a,
+.otros a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+}
+section {
+  scroll-margin-top: 12px;
+}
+li {
+  margin-bottom: 6px;
+}
+.otros ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.otros li {
+  margin: 0;
+}
+.tabla {
+  overflow-x: auto;
+  border: 1px solid #ece4cc;
+  border-radius: 14px;
+  background: #fff;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e2ded3;
+}
+/* En teléfonos cada fila se apila para leerse sin desplazar de lado. */
+@media (max-width: 599px) {
+  thead {
+    position: absolute;
+    left: -10000px;
+  }
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+  td {
+    border: 0;
+    padding: 4px 12px;
+  }
+  td:first-child {
+    font-weight: 700;
+    padding-top: 12px;
+  }
+  tr {
+    border-bottom: 1px solid #e2ded3;
+    padding-bottom: 10px;
+  }
+}
+code {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+.enlace {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

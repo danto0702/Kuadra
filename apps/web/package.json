@@ -10,7 +10,7 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "e2e": "node e2e/e2e.mjs",
+    "e2e": "node e2e/e2e.mjs && node e2e/publico.mjs",
     "capturas": "node e2e/capturas.mjs"
   },
   "dependencies": {

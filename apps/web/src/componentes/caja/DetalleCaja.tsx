@@ -7,6 +7,7 @@ import { CATEGORIAS_GASTO } from '../../datos/operaciones';
 import type { ResumenCaja, Tratamiento } from '../../datos/tipos';
 import { Boton, CampoTexto, CifraPesos, Hoja, Icono, Tarjeta } from '../../ui';
 import { Diferencia, Ecuacion, mensajeError } from './comunes';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 const CATEGORIAS = new Map<string, string>(CATEGORIAS_GASTO);
 const ESTADOS = { abierta: 'Abierta', precerrada: 'En precierre', cerrada: 'Cerrada' };
@@ -18,6 +19,7 @@ const TRATAMIENTOS: Record<Tratamiento, string> = {
 
 /** Resumen de una caja, pendientes y cierre. */
 export function DetalleCaja({ sesionId, onVolver }: { sesionId: string; onVolver(): void }) {
+  const { soloLectura } = useSuscripcion();
   const { api } = useApp();
   const [caja, setCaja] = useState<ResumenCaja | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +143,7 @@ export function DetalleCaja({ sesionId, onVolver }: { sesionId: string; onVolver
                             ) : null}
                             <Boton
                               variante="secundario"
-                              disabled={ocupado}
+                              disabled={ocupado || soloLectura}
                               onClick={() =>
                                 void accion('resolver_gasto', {
                                   p_gasto_id: g.id,
@@ -153,7 +155,7 @@ export function DetalleCaja({ sesionId, onVolver }: { sesionId: string; onVolver
                             </Boton>
                             <Boton
                               variante="peligro"
-                              disabled={ocupado}
+                              disabled={ocupado || soloLectura}
                               onClick={() =>
                                 void accion('resolver_gasto', {
                                   p_gasto_id: g.id,
@@ -174,7 +176,7 @@ export function DetalleCaja({ sesionId, onVolver }: { sesionId: string; onVolver
                         <span className="ficha__acciones">
                           <Boton
                             variante="secundario"
-                            disabled={ocupado}
+                            disabled={ocupado || soloLectura}
                             onClick={() =>
                               void accion('confirmar_entrega', {
                                 p_movimiento_id: m.id,
@@ -186,7 +188,7 @@ export function DetalleCaja({ sesionId, onVolver }: { sesionId: string; onVolver
                           </Boton>
                           <Boton
                             variante="peligro"
-                            disabled={ocupado}
+                            disabled={ocupado || soloLectura}
                             onClick={() =>
                               void accion('confirmar_entrega', {
                                 p_movimiento_id: m.id,
@@ -256,6 +258,7 @@ function FormCierre({
   ocupado: boolean;
   onCerrar(args: Record<string, unknown>): Promise<boolean>;
 }) {
+  const { soloLectura } = useSuscripcion();
   const [contado, setContado] = useState(caja.declarado === null ? '' : String(caja.declarado));
   const [tratamiento, setTratamiento] = useState<Tratamiento | ''>('');
   const [nota, setNota] = useState('');
@@ -338,7 +341,7 @@ function FormCierre({
             {error}
           </p>
         ) : null}
-        <Boton type="submit" disabled={bloqueada || ocupado}>
+        <Boton type="submit" disabled={bloqueada || ocupado || soloLectura}>
           Cerrar caja
         </Boton>
       </form>
@@ -379,6 +382,7 @@ function FormMovimiento({
   ocupado: boolean;
   onGuardar(tipo: 'inyeccion' | 'entrega_parcial', monto: number): Promise<boolean>;
 }) {
+  const { soloLectura } = useSuscripcion();
   const [monto, setMonto] = useState('');
   const guardar = async (tipo: 'inyeccion' | 'entrega_parcial') => {
     const v = aEntero(monto);
@@ -400,14 +404,14 @@ function FormMovimiento({
       <div className="ficha__acciones">
         <Boton
           variante="secundario"
-          disabled={ocupado || !monto}
+          disabled={ocupado || soloLectura || !monto}
           onClick={() => void guardar('inyeccion')}
         >
           Entregué más base
         </Boton>
         <Boton
           variante="secundario"
-          disabled={ocupado || !monto}
+          disabled={ocupado || soloLectura || !monto}
           onClick={() => void guardar('entrega_parcial')}
         >
           Recibí una entrega

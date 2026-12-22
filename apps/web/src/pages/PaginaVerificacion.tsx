@@ -13,6 +13,7 @@ import type { ReintegroConfirmado } from '../componentes/HojaRechazo';
 import { pesosTxt } from '../datos/formato';
 import type { CodigoAlerta, ElementoBandeja } from '../datos/tipos';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 const LIMITE = 50;
 const ALERTAS_GRAVES: ReadonlySet<CodigoAlerta> = new Set<CodigoAlerta>([
@@ -46,6 +47,7 @@ export function PaginaVerificacion() {
 }
 
 function Bandeja({ orgId }: { orgId: string }) {
+  const { soloLectura } = useSuscripcion();
   const { api, db, cola } = useApp();
   const org = useOrg();
   const [items, setItems] = useState<ElementoBandeja[] | null>(null);
@@ -161,7 +163,7 @@ function Bandeja({ orgId }: { orgId: string }) {
   }
 
   async function decidir(aprobar: boolean, motivo?: string, confirmado?: ReintegroConfirmado) {
-    if (!actual || decididos.current.has(actual.pago.id)) return;
+    if (soloLectura || !actual || decididos.current.has(actual.pago.id)) return;
     const id = actual.pago.id;
     decididos.current.add(id);
     setRechazando(false);
@@ -191,7 +193,7 @@ function Bandeja({ orgId }: { orgId: string }) {
     if (destino.closest?.('input, textarea, select')) return;
     const tecla = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (tecla === 'a' && !e.repeat) void decidir(true);
-    else if (tecla === 'r' && actual) setRechazando(true);
+    else if (tecla === 'r' && actual && !soloLectura) setRechazando(true);
     else if (tecla === 'ArrowRight' || tecla === 'j') mover(1);
     else if (tecla === 'ArrowLeft' || tecla === 'k') mover(-1);
     else if (tecla === '+' || tecla === '=') setVista((v) => acercar(v, 1.25));
@@ -330,10 +332,20 @@ function Bandeja({ orgId }: { orgId: string }) {
               <p className="pagina__apoyo">Sin alertas.</p>
             )}
             <div className="bandeja__acciones">
-              <Boton icono="check" onClick={() => void decidir(true)} aria-keyshortcuts="A">
+              <Boton
+                icono="check"
+                disabled={soloLectura}
+                onClick={() => void decidir(true)}
+                aria-keyshortcuts="A"
+              >
                 Aprobar (A)
               </Boton>
-              <Boton variante="peligro" onClick={() => setRechazando(true)} aria-keyshortcuts="R">
+              <Boton
+                variante="peligro"
+                disabled={soloLectura}
+                onClick={() => setRechazando(true)}
+                aria-keyshortcuts="R"
+              >
                 Rechazar (R)
               </Boton>
               <Boton variante="fantasma" onClick={() => mover(-1)} disabled={indice === 0}>

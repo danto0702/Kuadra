@@ -6,8 +6,10 @@ import { filtrarFilas } from '../datos/ruta';
 import type { FilaRuta } from '../datos/ruta';
 import { Boton } from '../ui';
 import { FilaCliente } from './PaginaRuta';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 export function PaginaClientes() {
+  const { soloLectura } = useSuscripcion();
   const { filas, caja, cargando } = useRuta();
   const movido = (useLocation().state as { movido?: string } | null)?.movido;
   const [consulta, setConsulta] = useState('');
@@ -17,9 +19,13 @@ export function PaginaClientes() {
     <>
       <div className="ruta__cabeza">
         <h1 className="pagina__titulo">Clientes</h1>
-        <Link to="/clientes/nuevo" className="boton boton--primario">
-          Nuevo cliente
-        </Link>
+        {soloLectura ? (
+          <Boton disabled>Nuevo cliente</Boton>
+        ) : (
+          <Link to="/clientes/nuevo" className="boton boton--primario">
+            Nuevo cliente
+          </Link>
+        )}
       </div>
       {movido ? (
         <p className="banner" role="status">

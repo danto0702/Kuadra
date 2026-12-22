@@ -108,7 +108,8 @@ export interface ApiAdmin {
   ): Promise<void>;
   agregarSupervisor(orgId: string, rutaId: string, perfilId: string): Promise<void>;
   quitarSupervisor(rutaId: string, perfilId: string): Promise<void>;
-  usuarios(accion: AccionUsuarios): Promise<{ perfil_id?: string }>;
+  /** `existente`: el usuario ya tenía cuenta; conserva su nombre y su PIN. */
+  usuarios(accion: AccionUsuarios): Promise<{ perfil_id?: string; existente?: boolean }>;
   actualizarMembresia(orgId: string, perfilId: string, cambios: CambiosMembresia): Promise<void>;
   crearPlantilla(plantilla: PlantillaAdmin): Promise<void>;
   actualizarPlantilla(

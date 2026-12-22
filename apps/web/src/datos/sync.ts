@@ -4,6 +4,14 @@ import { prepararCliente } from './busqueda';
 import type { KuadraDB } from './db';
 import { relojSistema } from './reloj';
 import type { Reloj } from './reloj';
+import {
+  bloqueada,
+  colaPausada,
+  esSuscripcionVencida,
+  guardarSuscripcion,
+  pausarCola,
+} from './suscripcion';
+import type { Suscripcion } from './suscripcion';
 import type {
   ContextoActivo,
   DescargaRuta,
@@ -28,6 +36,8 @@ export interface ResultadoSync {
   rechazados: number;
   reintentos: number;
   descargado: boolean;
+  /** La suscripción venció: la cola se conserva y espera. */
+  pausada: boolean;
   /** La sesión ya no es válida (401 tras refrescar o perfil revocado): hay que borrar datos. */
   sesionInvalida: boolean;
 }
@@ -113,6 +123,7 @@ export class Sincronizador {
       rechazados: 0,
       reintentos: 0,
       descargado: false,
+      pausada: false,
       sesionInvalida: false,
     };
     if (!this.enLinea()) {
@@ -121,11 +132,23 @@ export class Sincronizador {
     }
     this.poner('sincronizando');
     try {
+      // Con la cola en pausa primero se pregunta si el plan ya se reactivó.
+      if (await colaPausada(this.db)) {
+        await this.descargar(r);
+        if (r.sesionInvalida) return r;
+        if (await colaPausada(this.db)) {
+          r.pausada = true;
+          this.poner('inactivo');
+          await this.fase2Imagenes(opc.forzar ?? false);
+          return r;
+        }
+      }
       const reintentosMapa = await this.subirCola(opc.forzar ?? false, r);
       if (r.sesionInvalida) return r;
       // Si algo falló por red/5xx no se descarga: el estado local sigue siendo el más fresco.
       // Lo del mapa no cuenta: la descarga conserva lo que siga pendiente.
-      if (r.reintentos === reintentosMapa && (r.subidos > 0 || r.rechazados > 0 || opc.descargar)) {
+      const cambio = r.subidos > 0 || r.rechazados > 0 || r.pausada || opc.descargar;
+      if (r.reintentos === reintentosMapa && cambio) {
         await this.descargar(r);
       }
       this.poner(r.reintentos > 0 ? 'error' : 'inactivo');
@@ -179,7 +202,12 @@ export class Sincronizador {
       const resultado = await this.subirItem(item);
       if (resultado === 'subido') r.subidos += 1;
       else if (resultado === 'rechazado') r.rechazados += 1;
-      else if (resultado === 'reintento') {
+      else if (resultado === 'pausada') {
+        // Nada se marca ni se borra: todo espera a que el plan se reactive.
+        await pausarCola(this.db);
+        r.pausada = true;
+        return false;
+      } else if (resultado === 'reintento') {
         r.reintentos += 1;
         return false; // probablemente no hay red: se conserva el orden y se espera
       } else {
@@ -193,7 +221,7 @@ export class Sincronizador {
   private async subirItem(
     item: ItemOutbox,
     yaRefrescado = false,
-  ): Promise<'subido' | 'rechazado' | 'reintento' | 'invalida'> {
+  ): Promise<'subido' | 'rechazado' | 'reintento' | 'invalida' | 'pausada'> {
     try {
       await this.enviar(item);
     } catch (err) {
@@ -205,6 +233,7 @@ export class Sincronizador {
         }
         return 'invalida';
       }
+      if (esSuscripcionVencida(err)) return 'pausada';
       // PGRST202: el servidor aún no tiene las funciones del mapa; se conserva el cambio.
       if (err.transitorio || (esDeMapa(item.tabla) && err.codigo === 'PGRST202')) {
         const intentos = item.intentos + 1;
@@ -324,6 +353,7 @@ export class Sincronizador {
         await this.db.fotos.delete(foto.path);
       } catch (err) {
         if (!(err instanceof ErrorApi)) throw err;
+        if (esSuscripcionVencida(err)) return;
         const intentos = foto.intentos + 1;
         const definitivo = !err.transitorio && !err.noAutorizado && intentos >= 5;
         await this.db.fotos.update(foto.path, {
@@ -376,8 +406,14 @@ export class Sincronizador {
   // --------------------------------------------------------------- descarga
   private async descargar(r: ResultadoSync): Promise<void> {
     const contexto = await this.db.leerMeta<ContextoActivo>('contexto');
-    // Una empresa sin rutas no tiene nada que descargar.
-    if (!contexto?.ruta_id) return;
+    // Una empresa sin rutas no tiene nada que descargar (solo se revisa su plan).
+    if (!contexto?.ruta_id) {
+      if (contexto && (await this.planPendiente())) {
+        const org = (await this.api.mis_contextos()).find((o) => o.org_id === contexto.org_id);
+        if (org) await guardarSuscripcion(this.db, contexto.org_id, org.suscripcion);
+      }
+      return;
+    }
     const datos = await this.api.descargar_ruta(contexto.ruta_id);
     const inicio = await this.op.inicioSesion?.();
     const revocada = datos.perfil?.sesiones_revocadas_en;
@@ -387,6 +423,12 @@ export class Sincronizador {
     }
     await reemplazarEstado(this.db, datos);
     r.descargado = true;
+  }
+
+  /** El plan figura vencido o la cola está en pausa: hay que volver a preguntar. */
+  private async planPendiente(): Promise<boolean> {
+    const s = await this.db.leerMeta<Suscripcion | null>('suscripcion');
+    return bloqueada(s) || (await colaPausada(this.db));
   }
 
   // ----------------------------------------------------------- automático
@@ -405,7 +447,13 @@ export class Sincronizador {
       void Promise.all([
         this.db.outbox.where('estado').equals('pendiente').toArray(),
         this.db.fotos.where('estado').equals('pendiente').count(),
-      ]).then(([registros, fotos]) => {
+        this.planPendiente(),
+      ]).then(([registros, fotos, plan]) => {
+        // Solo lectura: aunque no haya nada en cola, así se entera de la reactivación.
+        if (plan) {
+          if (document.visibilityState === 'visible') void this.sincronizar({ descargar: true });
+          return;
+        }
         if (registros.length + fotos > 0) void this.sincronizar();
         // Un cambio del mapa que sigue en cola no apaga el sondeo de la oficina.
         const soloMapa = fotos === 0 && registros.every((i) => esDeMapa(i.tabla));
@@ -473,6 +521,7 @@ export async function reemplazarEstado(db: KuadraDB, d: DescargaRuta): Promise<v
     await db.plantillas.bulkPut(d.plantillas ?? []);
 
     await db.guardarMeta('org', d.org);
+    await guardarSuscripcion(db, d.org.id, d.suscripcion);
     // Un precierre hecho aquí y aún sin enviar manda sobre lo que diga el servidor.
     const precierre = enCola.find(
       (i) =>

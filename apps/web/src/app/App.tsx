@@ -1,4 +1,5 @@
-import { Route, Routes } from 'react-router';
+import { lazy, Suspense } from 'react';
+import { Route, Routes, useLocation } from 'react-router';
 import { Shell } from './Shell';
 import { useApp } from './contexto';
 import { PaginaRuta } from '../pages/PaginaRuta';
@@ -19,13 +20,28 @@ import { PaginaVerificacion } from '../pages/PaginaVerificacion';
 import { PaginaMapa } from '../pages/PaginaMapa';
 import { PaginaReportes } from '../pages/PaginaReportes';
 import { PaginaConfiguracion } from '../pages/PaginaConfiguracion';
+import { PaginaPlan } from '../pages/PaginaPlan';
 import { SeccionRutas } from '../componentes/config/SeccionRutas';
 import { SeccionPersonas } from '../componentes/config/SeccionPersonas';
 import { SeccionPlantillas } from '../componentes/config/SeccionPlantillas';
 import { SeccionEmpresa } from '../componentes/config/SeccionEmpresa';
 
+/** El panel de plataforma se descarga solo cuando alguien entra a /plataforma. */
+const Plataforma = lazy(() =>
+  import('../plataforma/Plataforma').then((m) => ({ default: m.Plataforma })),
+);
+
 export function App() {
   const { fase } = useApp();
+  const { pathname } = useLocation();
+  // Tiene su propio acceso: no depende de empresa, ruta, perfil ni del PIN de este teléfono.
+  if (pathname === '/plataforma' || pathname.startsWith('/plataforma/')) {
+    return (
+      <Suspense fallback={<p className="cargando-app">Cargando el panel…</p>}>
+        <Plataforma />
+      </Suspense>
+    );
+  }
   if (fase === 'iniciando') return <p className="cargando-app">Cargando Kuadra…</p>;
   if (fase === 'acceso') return <PantallaAcceso />;
   if (fase === 'crear-pin') return <PantallaCrearPin />;
@@ -45,6 +61,7 @@ export function App() {
         <Route path="mapa" element={<PaginaMapa />} />
         <Route path="verificacion" element={<PaginaVerificacion />} />
         <Route path="reportes" element={<PaginaReportes />} />
+        <Route path="plan" element={<PaginaPlan />} />
         {/* Las secciones se listan en componentes/config/secciones.ts */}
         <Route path="configuracion" element={<PaginaConfiguracion />}>
           <Route path="rutas" element={<SeccionRutas />} />

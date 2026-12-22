@@ -13,8 +13,10 @@ import {
   ventanaAnulacionMin,
 } from '../datos/operaciones';
 import type { ParteCobro } from '../datos/operaciones';
+import { etiquetasCreditos } from '../datos/ruta';
 import type { FilaRuta } from '../datos/ruta';
-import { saldoDe } from '../datos/saldo';
+import { cruzarPartes, repartirCobro } from '@kuadra/dominio';
+import { RepartoCreditos } from './RepartoCreditos';
 import type { CuentaDestino, PagoLocal } from '../datos/tipos';
 import { obtenerUbicacion } from '../datos/ubicacion';
 import { Boton, Hoja, Icono, CampoTexto, TecladoNumerico } from '../ui';
@@ -24,7 +26,7 @@ import { useModuloPdf } from './useModuloPdf';
 import { cargarRecibo, numeroComprobante } from '../datos/recibo';
 
 type Metodo = 'efectivo' | 'digital' | 'mixto';
-type Editando = 'total' | 'efectivo' | null;
+type Editando = 'total' | 'efectivo' | 'credito' | null;
 
 const BANCOS_DEFECTO = ['Nequi', 'Daviplata', 'Bancolombia', 'Bre-B'];
 
@@ -38,18 +40,27 @@ interface Resultado {
   saldoNuevo: number;
   creadoIso: string;
   partes: ParteCobro[];
+  reparto?: { etiqueta: string; monto: number }[];
 }
 
 /** Cobro en ≤3 toques: Cobrar -> método -> Confirmar. Todo se guarda en el teléfono primero. */
 export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void }) {
-  const { entorno, api, db, contexto } = useApp();
+  const { entorno, api, db, contexto, sync } = useApp();
   const config = useConfig();
   const org = useOrg();
-  const saldoCredito = saldoDe(fila.cuotas);
+  const saldoCredito = fila.saldoTotal;
+  const varios = fila.creditos.length > 1;
+  const etiquetas = useMemo(
+    () => etiquetasCreditos(fila.creditos.map((c) => c.credito)),
+    [fila.creditos],
+  );
+  // Reparto elegido a mano; sin él se paga primero lo más antiguo.
+  const [manual, setManual] = useState<Record<string, number> | null>(null);
   const [metodo, setMetodo] = useState<Metodo | null>(null);
   const [monto, setMonto] = useState(Math.min(fila.montoSugerido, saldoCredito));
   const [efectivo, setEfectivo] = useState(0);
   const [editando, setEditando] = useState<Editando>(null);
+  const [creditoEditado, setCreditoEditado] = useState('');
   const [buffer, setBuffer] = useState('');
   const [cuenta, setCuenta] = useState<CuentaDestino | null>(null);
   const [banco, setBanco] = useState('');
@@ -71,6 +82,26 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
   const parteDigital = metodo === 'mixto' ? monto - efectivo : monto;
   const requiereDigital = metodo === 'digital' || metodo === 'mixto';
 
+  const reparto: Record<string, number> =
+    manual ??
+    Object.fromEntries(
+      repartirCobro(
+        fila.creditos.map((c) => ({ creditoId: c.credito.id, cuotas: c.cuotas })),
+        Math.min(monto, saldoCredito),
+      ).reparto.map((r) => [r.creditoId, r.monto]),
+    );
+
+  function fijarMonto(v: number) {
+    setMonto(v);
+    if (metodo === 'mixto' && efectivo >= v) setEfectivo(Math.floor(v / 2));
+  }
+
+  function fijarReparto(nuevo: Record<string, number>) {
+    setManual(nuevo);
+    fijarMonto(Object.values(nuevo).reduce((s, v) => s + v, 0));
+    setError(null);
+  }
+
   function elegirMetodo(m: Metodo) {
     setMetodo(m);
     setError(null);
@@ -87,8 +118,11 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
     if (guardar && buffer) {
       const v = aEntero(buffer);
       if (editando === 'total') {
-        setMonto(v);
-        if (metodo === 'mixto' && efectivo >= v) setEfectivo(Math.floor(v / 2));
+        setManual(null);
+        fijarMonto(v);
+      } else if (editando === 'credito') {
+        const saldo = fila.creditos.find((c) => c.credito.id === creditoEditado)?.saldo ?? 0;
+        fijarReparto({ ...reparto, [creditoEditado]: Math.min(v, saldo) });
       } else setEfectivo(v);
     }
     setEditando(null);
@@ -137,6 +171,14 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
     }
     const credito = fila.credito;
     if (!credito) return;
+    let abonos: { credito_id: string; monto: number }[] | null = null;
+    if (varios) {
+      if (monto > saldoCredito) return setError('El monto supera lo que debe el cliente.');
+      abonos = fila.creditos.flatMap((c) => {
+        const v = reparto[c.credito.id] ?? 0;
+        return v > 0 ? [{ credito_id: c.credito.id, monto: v }] : [];
+      });
+    }
     setGuardando(true);
     try {
       // El GPS nunca bloquea: si no responde pronto, se guarda sin ubicación.
@@ -144,7 +186,15 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
       const r = await registrarCobro(entorno, {
         cliente_id: fila.cliente.id,
         credito_id: credito.id,
-        partes,
+        partes: abonos
+          ? cruzarPartes(
+              abonos.map((a) => ({ creditoId: a.credito_id, monto: a.monto })),
+              partes,
+            ).map(({ creditoId, ...p }) => ({ ...p, credito_id: creditoId }))
+          : partes,
+        saldos: varios
+          ? Object.fromEntries(fila.creditos.map((c) => [c.credito.id, c.saldo]))
+          : undefined,
         ubicacion,
         saldoCredito,
       });
@@ -154,6 +204,13 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
         saldoNuevo: Math.max(0, saldoCredito - monto),
         creadoIso: r.pagos[0]?.client_created_at ?? new Date().toISOString(),
         partes,
+        reparto:
+          abonos && abonos.length > 1
+            ? abonos.map((a) => ({
+                etiqueta: etiquetas.get(a.credito_id) ?? 'crédito',
+                monto: a.monto,
+              }))
+            : undefined,
       });
     } catch (err) {
       setError(
@@ -179,6 +236,8 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
           onListo={onCerrar}
           onDeshacer={async (motivo) => {
             await deshacerCobro(entorno, api, resultado.grupo, motivo);
+            // Lo anulado en el servidor vuelve al saldo con la siguiente descarga: se pide ya.
+            void sync.descargarFresca();
           }}
           db={db}
         />
@@ -188,10 +247,21 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
 
   if (editando) {
     const valor = buffer ? aEntero(buffer) : null;
-    const anterior = editando === 'total' ? monto : efectivo;
+    const anterior =
+      editando === 'total'
+        ? monto
+        : editando === 'credito'
+          ? (reparto[creditoEditado] ?? 0)
+          : efectivo;
     return (
       <Hoja
-        titulo={editando === 'total' ? 'Monto del cobro' : 'Parte en efectivo'}
+        titulo={
+          editando === 'total'
+            ? 'Monto del cobro'
+            : editando === 'credito'
+              ? `Abono al ${etiquetas.get(creditoEditado) ?? 'crédito'}`
+              : 'Parte en efectivo'
+        }
         onCerrar={onCerrar}
       >
         <p className="cobro__monto cobro__monto--edicion" aria-live="polite">
@@ -230,11 +300,29 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
         </Boton>
       </div>
       <p className="pagina__apoyo">
-        {fila.cuotaACobrar
-          ? `Cuota ${fila.cuotaACobrar.numero}, vence el ${fechaCorta(fila.cuotaACobrar.vencimiento)}. `
-          : ''}
+        {varios
+          ? `Tiene ${fila.creditos.length} créditos. `
+          : fila.cuotaACobrar
+            ? `Cuota ${fila.cuotaACobrar.numero}, vence el ${fechaCorta(fila.cuotaACobrar.vencimiento)}. `
+            : ''}
         Debe en total {pesosTxt(saldoCredito)}.
       </p>
+
+      {varios ? (
+        <RepartoCreditos
+          creditos={fila.creditos}
+          etiquetas={etiquetas}
+          reparto={reparto}
+          onCambiar={(id) => {
+            setCreditoEditado(id);
+            abrirTeclado('credito');
+          }}
+          onSolo={(id) => {
+            const saldo = fila.creditos.find((c) => c.credito.id === id)?.saldo ?? 0;
+            fijarReparto({ [id]: Math.min(monto || saldo, saldo) });
+          }}
+        />
+      ) : null}
 
       <div className="cobro__metodos" role="group" aria-label="Cómo pagó">
         {(
@@ -428,6 +516,7 @@ function Exito({
     fecha: resultado.creadoIso,
     zonaHoraria: zona,
     partes: resultado.partes,
+    reparto: resultado.reparto,
     saldoNuevo: resultado.saldoNuevo,
   });
   const hayDigital = resultado.partes.some((p) => p.metodo === 'digital');
@@ -465,6 +554,16 @@ function Exito({
           {pesosTxt(resultado.saldoNuevo)}
         </strong>
       </p>
+      {resultado.reparto ? (
+        <ul className="ficha__lista" data-testid="reparto-hecho">
+          {resultado.reparto.map((r) => (
+            <li key={r.etiqueta} className="ficha__fila">
+              <span>Abono al {r.etiqueta}</span>
+              <span className="cifra">{pesosTxt(r.monto)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p className="pagina__apoyo" role="status">
         {rechazado
           ? `No se pudo guardar en el servidor: ${rechazado.mensaje ?? 'rechazado'}.`

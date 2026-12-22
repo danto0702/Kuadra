@@ -4,6 +4,7 @@ import { useApp, usePendientes } from './contexto';
 import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES, destinosPara } from './destinos';
 import type { Destino } from './destinos';
 import { useEscritorio } from './useEscritorio';
+import { AvisoSuscripcion } from '../componentes/AvisoSuscripcion';
 
 function Enlaces({ destinos }: { destinos: Destino[] }) {
   return (
@@ -66,6 +67,7 @@ export function Shell() {
               <span>Datos de demostración ficticios</span>
             </p>
           ) : null}
+          <AvisoSuscripcion />
           <Outlet />
         </div>
       </main>

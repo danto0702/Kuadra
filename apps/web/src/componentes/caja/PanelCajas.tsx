@@ -7,6 +7,7 @@ import { Boton, CampoTexto, Icono, Tarjeta } from '../../ui';
 import { Cuentas } from './Cuentas';
 import { DetalleCaja } from './DetalleCaja';
 import { Diferencia, mensajeError } from './comunes';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 const ESTADOS = { abierta: 'Abierta', precerrada: 'En precierre', cerrada: 'Cerrada' };
 
@@ -156,6 +157,7 @@ function FilaCaja({ fila: r, onVer }: { fila: FilaPanel; onVer(sesion: string): 
 }
 
 function AbrirCajas({ rutas, onAbiertas }: { rutas: FilaPanel[]; onAbiertas(): void }) {
+  const { soloLectura } = useSuscripcion();
   const { api, contexto } = useApp();
   const [bases, setBases] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +205,7 @@ function AbrirCajas({ rutas, onAbiertas }: { rutas: FilaPanel[]; onAbiertas(): v
             {error}
           </p>
         ) : null}
-        <Boton type="submit" cargando={abriendo}>
+        <Boton type="submit" cargando={abriendo} disabled={soloLectura}>
           {rutas.length === 1 ? 'Abrir 1 caja' : `Abrir ${rutas.length} cajas`}
         </Boton>
       </form>

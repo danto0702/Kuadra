@@ -6,8 +6,8 @@ import { mensajeAcceso, useApp } from '../app/contexto';
 import { Boton, Casilla, CampoTexto, Icono } from '../ui';
 
 export const ENLACES_LEGALES = {
-  terminos: 'https://pascalia.lat/terminos/',
-  datos: 'https://pascalia.lat/politica-de-datos/',
+  terminos: '/terminos/',
+  datos: '/politica-de-datos/',
 };
 
 export function Marca() {
@@ -21,7 +21,10 @@ export function Marca() {
 
 export function PantallaAcceso() {
   const { iniciarSesion, iniciarSesionCorreo, entrarDemo, aviso, demo } = useApp();
-  const [conCorreo, setConCorreo] = useState(false);
+  // Quien viene de activar o cambiar su contraseña llega con `?correo=1`.
+  const [conCorreo, setConCorreo] = useState(
+    () => new URLSearchParams(window.location.search).get('correo') === '1',
+  );
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
   const [usuario, setUsuario] = useState('');
@@ -188,6 +191,31 @@ export function PantallaAcceso() {
             Probar con datos de demostración
           </Boton>
         )}
+        <details className="acceso__ayuda">
+          <summary>¿Olvidaste tu contraseña?</summary>
+          <p>
+            Si entras con usuario y PIN, pide a tu administrador que te asigne uno nuevo. Si eres
+            administrador y entras con correo, escríbenos por{' '}
+            <a href="https://wa.me/573123885012">WhatsApp +57 312 388 5012</a> o a{' '}
+            <a href="mailto:contacto@pascalia.lat">contacto@pascalia.lat</a>.
+          </p>
+        </details>
+        <a className="acceso__planes" href="/planes">
+          Conoce los planes o pide tu prueba
+        </a>
+        <nav className="legales" aria-label="Documentos legales">
+          <ul className="legales__lista">
+            <li>
+              <a href="/terminos/">Términos</a>
+            </li>
+            <li>
+              <a href="/politica-de-datos/">Privacidad y datos</a>
+            </li>
+            <li>
+              <a href="/aviso-legal/">Aviso legal</a>
+            </li>
+          </ul>
+        </nav>
       </div>
     </main>
   );

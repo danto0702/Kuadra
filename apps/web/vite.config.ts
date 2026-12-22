@@ -1,8 +1,41 @@
 import { defineConfig } from 'vitest/config';
+import type { Connect, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const vacio = new URL('./src/datos/vacio.ts', import.meta.url).pathname;
+
+// Páginas estáticas de `public/`: se sirven como archivos, nunca con la app.
+const LEGALES =
+  'politica-de-datos|terminos|reembolsos|politica-de-cookies|eliminar-mis-datos|aviso-legal';
+
+/** En `vite dev` y `vite preview`, `/terminos` y `/terminos/` sirven su página como en un hosting. */
+function paginasLegales(): Plugin {
+  const ruta = new RegExp(`^/(${LEGALES})(/?)(\\?.*)?$`);
+  const atender = (
+    req: { url?: string },
+    res: { statusCode: number; setHeader(n: string, v: string): void; end(): void },
+    seguir: () => void,
+  ) => {
+    const m = ruta.exec(req.url ?? '');
+    if (!m) return seguir();
+    const [, pagina, barra, consulta = ''] = m;
+    if (!barra) {
+      res.statusCode = 301;
+      res.setHeader('Location', `/${pagina}/${consulta}`);
+      return res.end();
+    }
+    req.url = `/${pagina}/index.html${consulta}`;
+    seguir();
+  };
+  // Sin @types/node en este paquete, los tipos de la petición se declaran arriba.
+  const usar = atender as unknown as Connect.NextHandleFunction;
+  return {
+    name: 'kuadra-paginas-legales',
+    configureServer: (s) => void s.middlewares.use(usar),
+    configurePreviewServer: (s) => void s.middlewares.use(usar),
+  };
+}
 
 export default defineConfig({
   resolve: {
@@ -10,6 +43,7 @@ export default defineConfig({
     alias: { html2canvas: vacio, dompurify: vacio, canvg: vacio },
   },
   plugins: [
+    paginasLegales(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -38,8 +72,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,woff}'],
         // Excel solo se genera con señal (hay que traer los datos): no ocupa el precache.
-        globIgnores: ['**/excel-*.js'],
+        // Las páginas legales usan sus propias copias de las fuentes: sin señal caen a la del sistema.
+        globIgnores: ['**/excel-*.js', 'fuentes/**'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [new RegExp(`^/(${LEGALES})(/|\\?|$)`)],
         cleanupOutdatedCaches: true,
         // Mapa de fondo: lo que se va mirando queda en caché. No se precargan zonas.
         runtimeCaching: [

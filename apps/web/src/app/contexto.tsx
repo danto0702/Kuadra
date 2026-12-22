@@ -13,6 +13,7 @@ import { ErrorApi } from '../datos/api';
 import { PIN_DEMO, USUARIO_DEMO } from '../datos/demo';
 import type { KuadraDB } from '../datos/db';
 import { ColaDecisiones } from '../datos/decisiones';
+import { guardarSuscripcion, haySinSubir } from '../datos/suscripcion';
 import { reemplazarEstado, Sincronizador } from '../datos/sync';
 import type {
   ContextoActivo,
@@ -182,10 +183,21 @@ export function ProveedorApp({
     };
   }, [borrarYVolver]);
 
+  /** Lo que diga el servidor sobre el plan de la empresa en uso queda en el teléfono. */
+  const anotarPlan = useCallback(
+    async (lista: ContextoOrg[]) => {
+      const actual = await db.leerMeta<ContextoActivo>('contexto');
+      const org = lista.find((o) => o.org_id === actual?.org_id);
+      if (org) await guardarSuscripcion(db, org.org_id, org.suscripcion);
+    },
+    [db],
+  );
+
   const cargarOpciones = useCallback(async () => {
     try {
       const lista = await api.mis_contextos();
       setOpciones(lista);
+      await anotarPlan(lista);
       return lista;
     } catch (err) {
       if (err instanceof ErrorApi && err.noAutorizado) {
@@ -196,11 +208,12 @@ export function ProveedorApp({
         }
         const lista = await api.mis_contextos();
         setOpciones(lista);
+        await anotarPlan(lista);
         return lista;
       }
       throw err;
     }
-  }, [api]);
+  }, [api, anotarPlan]);
 
   const elegir = useCallback(
     async (org: ContextoOrg, ruta: RutaResumen) => {
@@ -267,6 +280,7 @@ export function ProveedorApp({
           config: org.config,
           zona_horaria: 'America/Bogota',
         });
+        await guardarSuscripcion(db, org.org_id, org.suscripcion);
       });
       setContexto(nuevo);
       setFase('lista');
@@ -288,7 +302,7 @@ export function ProveedorApp({
       return;
     }
     // Cambiar de ruta borra lo local: nunca con registros sin enviar.
-    if ((await db.outbox.where('estado').equals('pendiente').count()) > 0) return;
+    if (await haySinSubir(db)) return;
     if (org.rutas[0]) await elegir(org, org.rutas[0]);
     else await entrarSinRuta(org);
   }, [db, cargarOpciones, sync, elegir, entrarSinRuta]);

@@ -33,7 +33,7 @@ export function TarjetaParada({
         {TEXTO_PIN[estadoPin(fila)]}
         {cuota ? (
           <>
-            {' · '}Cuota <strong className="cifra">{pesosTxt(cuota.saldo)}</strong>
+            {' · '}Cuota <strong className="cifra">{pesosTxt(fila.montoSugerido)}</strong>
           </>
         ) : null}
       </p>

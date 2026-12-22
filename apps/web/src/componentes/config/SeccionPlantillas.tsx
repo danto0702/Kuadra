@@ -20,8 +20,10 @@ import { Boton, CampoTexto, Hoja, Tarjeta } from '../../ui';
 import { CamposCondiciones } from '../CamposCondiciones';
 import { PlanVista } from '../PlanVista';
 import { AvisoError } from '../SinSenal';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 export function SeccionPlantillas() {
+  const { soloLectura } = useSuscripcion();
   const { datos, esAdmin, enLinea, recargar } = useConfiguracion();
   const { api } = useApp();
   const [editando, setEditando] = useState<PlantillaAdmin | 'nueva' | null>(null);
@@ -40,7 +42,12 @@ export function SeccionPlantillas() {
   return (
     <>
       {esAdmin ? (
-        <Boton icono="doc" disabled={!enLinea} onClick={() => setEditando('nueva')}>
+        <Boton
+          icono="doc"
+          className="config__accion"
+          disabled={!enLinea || soloLectura}
+          onClick={() => setEditando('nueva')}
+        >
           Nueva plantilla
         </Boton>
       ) : null}
@@ -64,7 +71,7 @@ export function SeccionPlantillas() {
               <div className="ficha__acciones">
                 <Boton
                   variante="secundario"
-                  disabled={!enLinea}
+                  disabled={!enLinea || soloLectura}
                   onClick={() => setEditando(p)}
                   aria-label={`Editar ${p.nombre}`}
                 >
@@ -72,7 +79,7 @@ export function SeccionPlantillas() {
                 </Boton>
                 <Boton
                   variante="fantasma"
-                  disabled={!enLinea}
+                  disabled={!enLinea || soloLectura}
                   onClick={() => void alternar(p)}
                   aria-label={`${p.activa ? 'Desactivar' : 'Activar'} ${p.nombre}`}
                 >

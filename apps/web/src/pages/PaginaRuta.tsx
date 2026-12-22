@@ -12,6 +12,7 @@ import type { OrdenLista } from '../datos/mapa';
 import { filtrarFilas } from '../datos/ruta';
 import type { FilaRuta } from '../datos/ruta';
 import { Boton, Icono, InsigniaEstado } from '../ui';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 const PAGINA = 60;
 
@@ -28,6 +29,7 @@ export function FilaCliente({
   puedeCobrar: boolean;
   onCobrar(f: FilaRuta): void;
 }) {
+  const { soloLectura } = useSuscripcion();
   const nombre = nombreCliente(fila);
   const cuota = fila.cuotaACobrar;
   return (
@@ -45,7 +47,10 @@ export function FilaCliente({
             {fila.porCobrarHoy
               ? 'Cuota de hoy'
               : `Próxima cuota (${fechaCorta(cuota.vencimiento)})`}{' '}
-            <strong className="cifra">{pesosTxt(cuota.saldo)}</strong>
+            <strong className="cifra">
+              {pesosTxt(fila.porCobrarHoy ? fila.montoSugerido : cuota.saldo)}
+            </strong>
+            {fila.creditos.length > 1 ? ` · ${fila.creditos.length} créditos` : ''}
             {' · '}Saldo <strong className="cifra">{pesosTxt(fila.saldoTotal)}</strong>
             {fila.diasMora > 0 ? (
               <>
@@ -67,7 +72,7 @@ export function FilaCliente({
         <Boton
           variante={fila.porCobrarHoy ? 'primario' : 'secundario'}
           icono="money"
-          disabled={!puedeCobrar}
+          disabled={!puedeCobrar || soloLectura}
           aria-label={`Cobrar a ${nombre}`}
           onClick={() => onCobrar(fila)}
         >

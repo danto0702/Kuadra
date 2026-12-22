@@ -3,6 +3,7 @@ import type { ApiKuadra } from './api';
 import type { KuadraDB } from './db';
 import { relojSistema } from './reloj';
 import type { Reloj } from './reloj';
+import { colaPausada, esSuscripcionVencida, pausarCola } from './suscripcion';
 import { esperaReintento } from './sync';
 import type { DecisionPendiente } from './tipos';
 
@@ -110,6 +111,8 @@ export class ColaDecisiones {
   }
 
   private async enviarVencidas(): Promise<void> {
+    // Con el plan vencido las decisiones esperan; la sincronización levanta la pausa.
+    if (await colaPausada(this.op.db)) return;
     const todas = await this.op.db.decisiones.orderBy('orden').toArray();
     let rechazos = 0;
     for (const { pago_id } of todas) {
@@ -129,6 +132,11 @@ export class ColaDecisiones {
           if (!d.aprobar) rechazos += 1;
         } catch (err) {
           if (!(err instanceof ErrorApi)) throw err;
+          if (esSuscripcionVencida(err)) {
+            await pausarCola(this.op.db);
+            this.avisar();
+            break; // no se aplicó ni se descarta
+          }
           if (err.noAutorizado) await this.op.api.refrescarSesion().catch(() => null);
           if (err.transitorio || err.noAutorizado) {
             const intentos = d.intentos + 1;

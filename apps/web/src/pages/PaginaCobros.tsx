@@ -15,6 +15,7 @@ import {
 import { conComprobante, pagoVigente } from '../datos/saldo';
 import type { PagoLocal } from '../datos/tipos';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 interface Grupo {
   id: string;
@@ -24,7 +25,8 @@ interface Grupo {
 }
 
 export function PaginaCobros() {
-  const { db, entorno, api } = useApp();
+  const { soloLectura } = useSuscripcion();
+  const { db, entorno, api, sync } = useApp();
   const config = useConfig();
   const { pagos, clientes, caja, org, filas } = useRuta();
   const deOficina = filas.flatMap((f) =>
@@ -71,6 +73,7 @@ export function PaginaCobros() {
     setError(null);
     try {
       await deshacerCobro(entorno, api, deshaciendo.id, motivo);
+      void sync.descargarFresca();
       setDeshaciendo(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos deshacer el cobro.');
@@ -135,9 +138,14 @@ export function PaginaCobros() {
                 <li key={g.id} className="ficha__fila">
                   <span>
                     {g.cliente} · {horaCorta(primero.creado_ms, org?.zona_horaria)} ·{' '}
-                    {g.pagos
-                      .map((p) => (p.metodo === 'efectivo' ? 'Efectivo' : 'Digital'))
-                      .join(' + ')}
+                    {[
+                      ...new Set(
+                        g.pagos.map((p) => (p.metodo === 'efectivo' ? 'Efectivo' : 'Digital')),
+                      ),
+                    ].join(' + ')}
+                    {new Set(g.pagos.map((p) => p.credito_id)).size > 1
+                      ? ` · repartido en ${new Set(g.pagos.map((p) => p.credito_id)).size} créditos`
+                      : ''}
                   </span>
                   <span className="cifra">{pesosTxt(g.total)}</span>
                   <span className="ficha__estado">
@@ -158,6 +166,8 @@ export function PaginaCobros() {
                   {puede ? (
                     <Boton
                       variante="secundario"
+                      // Lo que aún no se envió se puede deshacer: solo está en este teléfono.
+                      disabled={soloLectura && g.pagos.some((p) => p.estado === 'subido')}
                       onClick={() => setDeshaciendo(g)}
                       aria-label={`Deshacer cobro de ${g.cliente}`}
                     >

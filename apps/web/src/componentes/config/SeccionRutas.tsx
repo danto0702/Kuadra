@@ -3,19 +3,26 @@ import type { FormEvent } from 'react';
 import { uuidv7 } from '@kuadra/dominio';
 import { useApp } from '../../app/contexto';
 import type { RutaAdmin, UsoRuta } from '../../datos/admin';
-import { mensajeServidor } from '../../datos/errores';
+import { esLimiteDeRutas, mensajeServidor } from '../../datos/errores';
 import { useConfiguracion } from '../../pages/PaginaConfiguracion';
 import { Boton, CampoSelect, CampoTexto, Casilla, Hoja, Tarjeta } from '../../ui';
 import { AvisoError } from '../SinSenal';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 export function SeccionRutas() {
+  const { soloLectura } = useSuscripcion();
   const { datos, enLinea } = useConfiguracion();
   const [editando, setEditando] = useState<RutaAdmin | 'nueva' | null>(null);
   const [cambiando, setCambiando] = useState<RutaAdmin | null>(null);
   const nombreDe = (id: string | null) => datos.personas.find((p) => p.perfil_id === id)?.nombre;
   return (
     <>
-      <Boton icono="route" disabled={!enLinea} onClick={() => setEditando('nueva')}>
+      <Boton
+        icono="route"
+        className="config__accion"
+        disabled={!enLinea || soloLectura}
+        onClick={() => setEditando('nueva')}
+      >
         Nueva ruta
       </Boton>
       {datos.rutas.length === 0 ? (
@@ -44,7 +51,7 @@ export function SeccionRutas() {
               <div className="ficha__acciones">
                 <Boton
                   variante="secundario"
-                  disabled={!enLinea}
+                  disabled={!enLinea || soloLectura}
                   onClick={() => setEditando(r)}
                   aria-label={`Editar ${r.nombre}`}
                 >
@@ -52,7 +59,8 @@ export function SeccionRutas() {
                 </Boton>
                 <Boton
                   variante="fantasma"
-                  disabled={!enLinea}
+                  // En solo lectura todavía se puede desactivar (para elegir un plan menor).
+                  disabled={!enLinea || (soloLectura && !r.activa)}
                   onClick={() => setCambiando(r)}
                   aria-label={`${r.activa ? 'Desactivar' : 'Activar'} ${r.nombre}`}
                 >
@@ -84,6 +92,7 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
   const [marcados, setMarcados] = useState<string[]>(antes);
   const [errorNombre, setErrorNombre] = useState<string>();
   const [error, setError] = useState<string | null>(null);
+  const [limite, setLimite] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   const cobradores = datos.personas.filter(
@@ -122,6 +131,7 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
       onCerrar();
     } catch (err) {
       setError(mensajeServidor(err, 'No pudimos guardar la ruta.'));
+      setLimite(esLimiteDeRutas(err));
       setGuardando(false);
     }
   }
@@ -173,7 +183,7 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
             </Casilla>
           ))}
         </fieldset>
-        <AvisoError texto={error} />
+        <AvisoError texto={error} conPlan={limite} />
         <div className="hoja__acciones">
           <Boton type="submit" cargando={guardando} disabled={!enLinea}>
             Guardar ruta
@@ -192,6 +202,7 @@ function HojaEstadoRuta({ ruta, onCerrar }: { ruta: RutaAdmin; onCerrar(): void 
   const { recargar, enLinea } = useConfiguracion();
   const [uso, setUso] = useState<UsoRuta | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [limite, setLimite] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -213,6 +224,7 @@ function HojaEstadoRuta({ ruta, onCerrar }: { ruta: RutaAdmin; onCerrar(): void 
       onCerrar();
     } catch (err) {
       setError(mensajeServidor(err, 'No pudimos cambiar la ruta.'));
+      setLimite(esLimiteDeRutas(err));
       setGuardando(false);
     }
   }
@@ -239,7 +251,7 @@ function HojaEstadoRuta({ ruta, onCerrar }: { ruta: RutaAdmin; onCerrar(): void 
           <span>Tiene una caja sin cerrar. Ciérrala antes, si puedes.</span>
         </p>
       ) : null}
-      <AvisoError texto={error} />
+      <AvisoError texto={error} conPlan={limite} />
       <div className="hoja__acciones">
         <Boton
           variante={ruta.activa ? 'peligro' : 'primario'}

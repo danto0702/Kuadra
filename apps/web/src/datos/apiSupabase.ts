@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AdminSupabase } from './adminSupabase';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
+import { PlataformaSupabase } from './plataformaSupabase';
 import type { ContextoOrg, DescargaRuta, RespuestaAcceso, TablaServidor, Tokens } from './tipos';
 
 // Valores públicos por diseño (docs/CONTRATO_API.md): la seguridad la da RLS.
@@ -34,6 +35,7 @@ export class ApiSupabase implements ApiKuadra {
   private readonly cliente: SupabaseClient<any, 'kuadra', 'kuadra'>;
   private readonly oyentes = new Set<(t: Tokens) => void>();
   readonly admin: AdminSupabase;
+  readonly plataforma: PlataformaSupabase;
 
   constructor(
     private readonly url: string = URL_SUPABASE,
@@ -45,6 +47,7 @@ export class ApiSupabase implements ApiKuadra {
       auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false },
     });
     this.admin = new AdminSupabase(this.cliente, url, clave);
+    this.plataforma = new PlataformaSupabase(url, clave);
     this.cliente.auth.onAuthStateChange((evento, sesion) => {
       if ((evento === 'TOKEN_REFRESHED' || evento === 'SIGNED_IN') && sesion) {
         const t: Tokens = {

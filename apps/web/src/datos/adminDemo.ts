@@ -33,6 +33,9 @@ export interface ContextoAdminDemo {
   caja: CajaDemo;
   clientes: Cliente[];
   creditos: Array<Credito & { estado?: string }>;
+  /** Reglas del plan: KU402 en solo lectura, KU403 al pasar el límite de rutas. */
+  exigirVigente(): void;
+  exigirCupoRuta(): void;
 }
 
 const prohibido = (m = 'No tienes permiso para esta accion.') => new ErrorApi(403, m, 'prohibido');
@@ -127,6 +130,8 @@ export class AdminDemo implements ApiAdmin {
     if (this.rutas.some((r) => r.id === ruta.id)) return;
     if (!ruta.nombre.trim()) throw revisado('violates check constraint "rutas_nombre_check"');
     this.validarCobrador(ruta.cobrador_id);
+    this.ctx.exigirVigente();
+    this.ctx.exigirCupoRuta();
     const { id, nombre, cobrador_id } = ruta;
     this.agregarRuta({ id, nombre, cobrador_id, activa: true });
   }
@@ -137,6 +142,9 @@ export class AdminDemo implements ApiAdmin {
     const r = this.rutas.find((x) => x.id === id);
     if (!r) throw rls();
     this.validarCobrador(cambios.cobrador_id);
+    // En solo lectura una ruta solo se puede desactivar.
+    if (!(cambios.activa === false && Object.keys(cambios).length === 1)) this.ctx.exigirVigente();
+    if (cambios.activa && !r.activa) this.ctx.exigirCupoRuta();
     Object.assign(r, cambios);
     this.reflejar(id);
   }
@@ -144,6 +152,7 @@ export class AdminDemo implements ApiAdmin {
   async agregarSupervisor(_org: string, rutaId: string, perfilId: string): Promise<void> {
     await this.ctx.pasar();
     this.soloAdmin();
+    this.ctx.exigirVigente();
     const p = this.personas.find((x) => x.perfil_id === perfilId);
     if (!p || p.rol !== 'supervisor' || !p.activo) throw rls();
     if (!this.supervisores.some((s) => s.ruta_id === rutaId && s.perfil_id === perfilId)) {
@@ -158,7 +167,7 @@ export class AdminDemo implements ApiAdmin {
     if (i >= 0) this.supervisores.splice(i, 1);
   }
 
-  async usuarios(a: AccionUsuarios): Promise<{ perfil_id?: string }> {
+  async usuarios(a: AccionUsuarios): Promise<{ perfil_id?: string; existente?: boolean }> {
     await this.ctx.pasar();
     const invalido = (m: string) => new ErrorApi(400, m, 'solicitud_invalida');
     if ('pin' in a && !RE_PIN.test(a.pin)) {
@@ -173,6 +182,11 @@ export class AdminDemo implements ApiAdmin {
     }
     if (this.ctx.rol() !== 'admin') throw prohibido();
     if (a.accion === 'crear') {
+      try {
+        this.ctx.exigirVigente();
+      } catch {
+        throw new ErrorApi(402, 'La suscripcion vencio', 'suscripcion_vencida');
+      }
       const usuario = a.usuario.trim().toLowerCase();
       if (!RE_USUARIO.test(usuario)) {
         throw invalido(
@@ -202,7 +216,8 @@ export class AdminDemo implements ApiAdmin {
         tope_credito: null,
       });
       this.accionesUsuarios.push({ accion: 'crear', perfil_id });
-      return { perfil_id };
+      // Este usuario ficticio "ya tenía cuenta": conserva su nombre y su PIN.
+      return { perfil_id, existente: usuario === 'pedro.existente' };
     }
     const perfilId = (a as { perfil_id: string }).perfil_id;
     const objetivo = this.personas.find((p) => p.perfil_id === perfilId);
@@ -249,6 +264,7 @@ export class AdminDemo implements ApiAdmin {
 
   async crearPlantilla(p: PlantillaAdmin): Promise<void> {
     await this.ctx.pasar();
+    this.ctx.exigirVigente();
     this.soloAdmin();
     if (this.plantillas.some((x) => x.id === p.id)) return;
     this.validarPlantilla(p);
@@ -257,6 +273,7 @@ export class AdminDemo implements ApiAdmin {
 
   async actualizarPlantilla(id: string, cambios: Parameters<ApiAdmin['actualizarPlantilla']>[1]) {
     await this.ctx.pasar();
+    this.ctx.exigirVigente();
     this.soloAdmin();
     const actual = this.plantillas.find((x) => x.id === id);
     if (!actual) throw rls();
@@ -274,6 +291,7 @@ export class AdminDemo implements ApiAdmin {
 
   async actualizarCliente(id: string, cambios: CambiosCliente): Promise<void> {
     await this.ctx.pasar();
+    this.ctx.exigirVigente();
     const rol = this.ctx.rol();
     const c = this.ctx.clientes.find((x) => x.id === id);
     if ((rol !== 'admin' && rol !== 'supervisor') || !c) throw rls();

@@ -1,0 +1,34 @@
+/* Añadidos de la pantalla de acceso y enlaces legales (PaginaMas). */
+.acceso__ayuda summary,
+.acceso__planes {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  text-align: center;
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+.acceso__ayuda summary {
+  color: var(--muted);
+}
+.acceso__ayuda p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.acceso__planes {
+  font-weight: 600;
+}
+.acceso .legales__lista {
+  justify-content: center;
+}
+.legales__lista button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

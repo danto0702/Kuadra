@@ -142,7 +142,7 @@ export class AdminSupabase implements ApiAdmin {
     );
   }
 
-  async usuarios(accion: AccionUsuarios): Promise<{ perfil_id?: string }> {
+  async usuarios(accion: AccionUsuarios): Promise<{ perfil_id?: string; existente?: boolean }> {
     const { data } = await this.cliente.auth.getSession();
     let respuesta: Response;
     try {
@@ -166,7 +166,7 @@ export class AdminSupabase implements ApiAdmin {
         String(cuerpo.error ?? ''),
       );
     }
-    return cuerpo as { perfil_id?: string };
+    return cuerpo as { perfil_id?: string; existente?: boolean };
   }
 
   async actualizarMembresia(orgId: string, perfilId: string, cambios: CambiosMembresia) {

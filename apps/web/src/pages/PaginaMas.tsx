@@ -12,10 +12,12 @@ import { soportaBiometria } from '../seguridad/biometria';
 import { ErrorPinIncorrecto } from '../seguridad/cripto';
 
 const LEGALES = [
-  { href: 'https://pascalia.lat/terminos/', texto: 'Términos' },
-  { href: 'https://pascalia.lat/politica-de-datos/', texto: 'Política de datos' },
-  { href: 'https://pascalia.lat/politica-de-cookies/', texto: 'Política de cookies' },
-  { href: 'https://pascalia.lat/aviso-legal/', texto: 'Aviso legal' },
+  { href: '/terminos/', texto: 'Términos' },
+  { href: '/politica-de-datos/', texto: 'Política de datos' },
+  { href: '/reembolsos/', texto: 'Reembolsos' },
+  { href: '/politica-de-cookies/', texto: 'Política de cookies' },
+  { href: '/eliminar-mis-datos/', texto: 'Eliminar mis datos' },
+  { href: '/aviso-legal/', texto: 'Aviso legal' },
 ];
 
 export function PaginaMas() {
@@ -129,6 +131,16 @@ export function PaginaMas() {
         ) : null}
       </Tarjeta>
 
+      {contexto?.rol === 'admin' ? (
+        <Tarjeta className="mas__bloque">
+          <NavLink to="/plan" className="mas__enlace">
+            <Icono id="file-check" />
+            <span>Mi plan</span>
+            <Icono id="arrow" tamano={20} />
+          </NavLink>
+        </Tarjeta>
+      ) : null}
+
       {escritorio ? null : (
         <Tarjeta aria-labelledby="mas-secciones" className="mas__bloque">
           <h2 id="mas-secciones" className="mas__subtitulo">
@@ -212,6 +224,11 @@ export function PaginaMas() {
               </a>
             </li>
           ))}
+          <li>
+            <button type="button" data-pl-cookies>
+              Configurar cookies
+            </button>
+          </li>
         </ul>
       </footer>
 

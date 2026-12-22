@@ -5,6 +5,9 @@ import { CajaDemo } from './cajaDemo';
 import type { Persona } from './admin';
 import { AdminDemo } from './adminDemo';
 import { crearCreditoDemo } from './creditosDemo';
+import { SuscripcionDemo } from './suscripcionDemo';
+import type { VarianteDemo } from './suscripcionDemo';
+import type { ApiPlataforma } from './plataforma';
 import type { CreditoDemo } from './creditosDemo';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
@@ -55,7 +58,31 @@ export interface OpcionesSimulada {
   bandeja?: number;
   /** Empresa recién creada: sin rutas, clientes, plantillas ni caja. */
   vacia?: boolean;
+  /** Estado del plan (por defecto, prueba con varios días por delante). */
+  suscripcion?: VarianteDemo;
+  /** La cuenta de demostración también administra la plataforma. */
+  plataforma?: boolean;
 }
+
+/** Funciones que registran: en solo lectura el servidor las rechaza. */
+const RPC_QUE_REGISTRAN = new Set([
+  'anular_pago',
+  'verificar_pago',
+  'registrar_pago_oficina',
+  'crear_credito',
+  'renovar_credito',
+  'guardar_plan_ruta',
+  'fijar_ubicacion_cliente',
+  'abrir_caja',
+  'abrir_cajas_del_dia',
+  'registrar_movimiento_caja',
+  'confirmar_entrega',
+  'precerrar_caja',
+  'cerrar_caja',
+  'cerrar_sesion_caja',
+  'resolver_gasto',
+  'registrar_abono_cobrador',
+]);
 
 type Fila = Record<string, unknown>;
 
@@ -145,6 +172,9 @@ export class ApiSimulada implements ApiKuadra {
   readonly caja: CajaDemo;
   /** Rutas, personas, plantillas y reglas de la empresa. */
   readonly admin: AdminDemo;
+  /** Planes, suscripción y panel de plataforma. */
+  readonly suscripcion: SuscripcionDemo;
+  readonly plataforma: ApiPlataforma;
   /** Archivos del bucket: path -> contenido (o URL ya lista, en los ficticios). */
   readonly archivos = new Map<string, Blob | string>();
 
@@ -199,7 +229,20 @@ export class ApiSimulada implements ApiKuadra {
       caja: this.caja,
       clientes: this.clientes,
       creditos: this.creditos,
+      exigirVigente: () => this.suscripcion.exigirVigente(),
+      exigirCupoRuta: () => this.suscripcion.exigirCupoRuta(),
     });
+    this.suscripcion = new SuscripcionDemo({
+      variante: opciones.suscripcion,
+      plataforma: opciones.plataforma,
+      orgId: ID_ORG,
+      orgNombre: this.org.nombre,
+      hoy: () => this.hoy(),
+      ahora: () => this.reloj.ahora(),
+      rutasActivas: () => this.admin.rutas.filter((r) => r.activa && !r.soloPanel).length,
+      usuarios: () => this.admin.personas.filter((p) => p.activo).length,
+    });
+    this.plataforma = this.suscripcion.api;
     this.sembrar(vacia ? 0 : (opciones.clientes ?? 12));
     sembrarEmpresa(this.admin, this.rol, vacia);
     if (!vacia) this.sembrarRutas(opciones);
@@ -481,7 +524,8 @@ export class ApiSimulada implements ApiKuadra {
     }
   }
 
-  private referenciaUsada(banco: unknown, referencia: unknown): boolean {
+  /** Como el servidor: una referencia solo se repite entre créditos de un mismo cobro. */
+  private referenciaUsada(banco: unknown, referencia: unknown, parte?: Fila): boolean {
     const ref = typeof referencia === 'string' ? normalizarRef(referencia) : '';
     const de = (v: unknown) =>
       String(v ?? '')
@@ -493,7 +537,15 @@ export class ApiSimulada implements ApiKuadra {
         (p) =>
           typeof p.referencia === 'string' &&
           normalizarRef(p.referencia) === ref &&
-          de(p.banco) === de(banco),
+          de(p.banco) === de(banco) &&
+          !(
+            parte &&
+            p.grupo_pago_id === parte.grupo_pago_id &&
+            p.cliente_id === parte.cliente_id &&
+            p.credito_id !== parte.credito_id &&
+            p.client_created_at === parte.client_created_at &&
+            p.origen === parte.origen
+          ),
       )
     );
   }
@@ -601,10 +653,23 @@ export class ApiSimulada implements ApiKuadra {
       throw new ErrorApi(400, 'El monto supera el saldo del credito', '22023');
     }
     const digital = p.metodo === 'digital';
-    if (digital && this.referenciaUsada(p.banco, p.referencia)) {
+    const grupo = String(p.grupo_pago_id ?? id);
+    const previo = this.pagos.find(
+      (x) =>
+        x.grupo_pago_id === grupo && x.cliente_id === credito.cliente_id && x.origen === 'oficina',
+    );
+    const ahora = new Date(this.reloj.ahora()).toISOString();
+    const creado = (previo?.client_created_at as string | undefined) ?? ahora;
+    const parte = {
+      grupo_pago_id: grupo,
+      cliente_id: credito.cliente_id,
+      credito_id: credito.id,
+      client_created_at: creado,
+      origen: 'oficina',
+    };
+    if (digital && this.referenciaUsada(p.banco, p.referencia, parte)) {
       throw new ErrorApi(409, 'duplicate key "pagos_referencia_uq"', '23505');
     }
-    const ahora = new Date(this.reloj.ahora()).toISOString();
     this.aplicarPagoServidor({
       ...p,
       id,
@@ -617,8 +682,8 @@ export class ApiSimulada implements ApiKuadra {
       cobrador_id: null,
       cuenta_destino: digital ? 'negocio' : null,
       estado_verificacion: digital ? 'verificado' : 'no_aplica',
-      grupo_pago_id: id,
-      client_created_at: ahora,
+      grupo_pago_id: grupo,
+      client_created_at: creado,
       synced_at: ahora,
     });
     return id;
@@ -833,6 +898,7 @@ export class ApiSimulada implements ApiKuadra {
         org_nombre: this.org.nombre,
         rol: this.rol,
         config: structuredClone(this.org.config),
+        suscripcion: this.suscripcion.objeto(),
         rutas: this.admin.rutas
           .filter(
             (r) =>
@@ -866,6 +932,7 @@ export class ApiSimulada implements ApiKuadra {
     const novedades = this.novedades(null);
     return structuredClone({
       generado_en: new Date(this.reloj.ahora()).toISOString(),
+      suscripcion: this.suscripcion.objeto(),
       perfil: { id: ID_PERFIL, sesiones_revocadas_en: this.revocadaEn },
       ruta: {
         id: rutaId,
@@ -899,6 +966,7 @@ export class ApiSimulada implements ApiKuadra {
       const clave = `${tabla}:${id}`;
       this.intentos.set(clave, (this.intentos.get(clave) ?? 0) + 1);
       if (this.recibidos[tabla].some((f) => f.id === id)) continue; // ignore-duplicates
+      this.suscripcion.exigirVigente();
       if (tabla === 'pagos') this.validarPago(fila);
       if (tabla === 'gastos') this.caja.gastoRecibido(fila);
       this.recibidos[tabla].push(structuredClone(fila));
@@ -929,7 +997,7 @@ export class ApiSimulada implements ApiKuadra {
     if (!this.creditos.some((c) => c.id === fila.credito_id)) {
       throw new ErrorApi(409, 'crédito inexistente', '23503');
     }
-    if (this.referenciaUsada(fila.banco, fila.referencia)) {
+    if (this.referenciaUsada(fila.banco, fila.referencia, fila)) {
       throw new ErrorApi(
         409,
         'duplicate key value violates unique constraint "pagos_referencia_uq"',
@@ -943,6 +1011,9 @@ export class ApiSimulada implements ApiKuadra {
     if (nombre === 'mis_contextos') return this.mis_contextos();
     if (nombre === 'descargar_ruta') return this.descargar_ruta(String(args.p_ruta_id));
     await this.pasar();
+    const plan = this.suscripcion.rpcEmpresa(nombre, args, this.rol === 'admin');
+    if (plan) return plan.valor;
+    if (RPC_QUE_REGISTRAN.has(nombre)) this.suscripcion.exigirVigente();
     if (nombre === 'anular_pago') {
       const pago = this.pagos.find((p) => p.id === args.p_pago_id);
       if (!pago) throw new ErrorApi(403, 'Pago no encontrado o sin permiso', '42501');

@@ -13,6 +13,12 @@ const CLAVE_ROL = 'kuadra.demo.rol';
 const CLAVE_CIEGO = 'kuadra.demo.ciego';
 /** `&vacia=1`: empresa recién creada, sin nada configurado. */
 const CLAVE_VACIA = 'kuadra.demo.vacia';
+/** `&suscripcion=gracia|solo_lectura|por_vencer|activa` y `&plataforma=1`. */
+const CLAVE_PLAN = 'kuadra.demo.suscripcion';
+const CLAVE_PLATAFORMA = 'kuadra.demo.plataforma';
+
+const VARIANTES = ['prueba', 'por_vencer', 'activa', 'gracia', 'solo_lectura'] as const;
+const variantePlan = (v: string | null) => VARIANTES.find((x) => x === v);
 
 /**
  * Modo demostración: ?demo=1 en la dirección o elegido antes en este navegador.
@@ -26,6 +32,8 @@ export function esDemo(): boolean {
       window.localStorage.setItem(CLAVE_ROL, q.get('rol') === 'cobrador' ? 'cobrador' : 'admin');
       window.localStorage.setItem(CLAVE_CIEGO, q.get('ciego') === '1' ? '1' : '0');
       window.localStorage.setItem(CLAVE_VACIA, q.get('vacia') === '1' ? '1' : '0');
+      window.localStorage.setItem(CLAVE_PLAN, q.get('suscripcion') ?? '');
+      window.localStorage.setItem(CLAVE_PLATAFORMA, q.get('plataforma') === '1' ? '1' : '0');
       return true;
     }
     return window.localStorage.getItem(CLAVE_DEMO) === '1';
@@ -43,6 +51,8 @@ export function desactivarDemo(): void {
   window.localStorage.removeItem(CLAVE_ROL);
   window.localStorage.removeItem(CLAVE_CIEGO);
   window.localStorage.removeItem(CLAVE_VACIA);
+  window.localStorage.removeItem(CLAVE_PLAN);
+  window.localStorage.removeItem(CLAVE_PLATAFORMA);
 }
 
 /** La demostración usa su propia base local y datos ficticios en memoria: nunca toca datos reales. */
@@ -61,6 +71,8 @@ export async function crearEntorno(demo: boolean): Promise<Entorno> {
       bandejaCajaCerrada: true,
       rol,
       config,
+      suscripcion: variantePlan(window.localStorage.getItem(CLAVE_PLAN)),
+      plataforma: window.localStorage.getItem(CLAVE_PLATAFORMA) === '1',
     });
     // Permite a las pruebas de extremo a extremo inspeccionar lo que "recibió el servidor".
     (window as unknown as { __kuadraDemo?: unknown }).__kuadraDemo = api;

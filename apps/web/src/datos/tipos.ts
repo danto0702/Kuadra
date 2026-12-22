@@ -1,4 +1,5 @@
 /** Tipos de las filas locales y del contrato con el servidor (docs/CONTRATO_API.md). */
+import type { Suscripcion } from './suscripcion';
 
 export type MetodoPago = 'efectivo' | 'digital';
 export type CuentaDestino = 'negocio' | 'cobrador';
@@ -41,6 +42,8 @@ export interface ContextoOrg {
   rol: Rol;
   config: OrgConfig;
   rutas: RutaResumen[];
+  /** Falta si el servidor es anterior a las suscripciones. */
+  suscripcion?: Suscripcion | null;
 }
 
 export interface SesionCajaServidor {
@@ -323,6 +326,7 @@ export interface ContextoActivo {
 
 export interface DescargaRuta {
   generado_en: string;
+  suscripcion?: Suscripcion | null;
   perfil?: { id?: string; sesiones_revocadas_en?: string | null } | null;
   ruta: RutaResumen | Record<string, unknown>;
   org: Organizacion;

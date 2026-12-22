@@ -6,11 +6,13 @@ import { aEntero, pesosTxt } from '../../datos/formato';
 import type { CuentaCobrador } from '../../datos/tipos';
 import { Boton, CampoTexto, Hoja, Tarjeta } from '../../ui';
 import { MovimientosCuenta, Saldo, mensajeError } from './comunes';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 type OrigenManual = 'abono_cobrador' | 'condonacion' | 'cargo_manual';
 
 /** Cuenta de cada cobrador: faltantes, reintegros, abonos y cargos manuales. */
 export function Cuentas({ version }: { version: number }) {
+  const { soloLectura } = useSuscripcion();
   const { api, contexto } = useApp();
   const [cuentas, setCuentas] = useState<CuentaCobrador[] | null>(null);
   const [abonar, setAbonar] = useState<CuentaCobrador | null>(null);
@@ -44,7 +46,7 @@ export function Cuentas({ version }: { version: number }) {
               <h3 className="cuenta__nombre">{c.nombre}</h3>
               <Saldo valor={c.saldo} />
               {contexto?.rol === 'admin' ? (
-                <Boton variante="secundario" onClick={() => setAbonar(c)}>
+                <Boton variante="secundario" disabled={soloLectura} onClick={() => setAbonar(c)}>
                   Registrar movimiento
                 </Boton>
               ) : null}

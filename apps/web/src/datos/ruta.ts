@@ -1,5 +1,6 @@
 import { aplicarOrden, diasMora } from '@kuadra/dominio';
 import { coincide, textoBusqueda } from './busqueda';
+import { pesosTxt } from './formato';
 import { hoyISO } from './reloj';
 import { cuotasConPendientes, pagoVigente, saldoDe } from './saldo';
 import type { CuotaVista } from './saldo';
@@ -7,19 +8,36 @@ import type { ClienteLocal, Credito, Cuota, PagoLocal, PlanVisitas } from './tip
 
 export type EstadoFila = 'cobrado' | 'por-verificar' | 'mora' | 'parcial' | null;
 
+/** Un crédito del cliente con saldo pendiente (provisional). */
+export interface CreditoFila {
+  credito: Credito;
+  cuotas: CuotaVista[];
+  saldo: number;
+  /** La cuota abierta más antigua. */
+  cuota: CuotaVista;
+  porCobrarHoy: boolean;
+  diasMora: number;
+}
+
 export interface FilaRuta {
   cliente: ClienteLocal;
+  /** Créditos con saldo; primero el principal (el de la cuota abierta más antigua). */
+  creditos: CreditoFila[];
   credito: Credito | null;
   /** Cuotas del crédito principal (con saldo provisional). */
   cuotas: CuotaVista[];
   saldoTotal: number;
   cuotaACobrar: CuotaVista | null;
-  /** Monto preseleccionado al cobrar: saldo de la cuota vencida más antigua (o la del día). */
+  /**
+   * Monto preseleccionado al cobrar: la cuota abierta más antigua de cada crédito por cobrar hoy;
+   * si ninguno, la próxima del principal.
+   */
   montoSugerido: number;
   /** Hay saldo de una cuota que venció o vence hoy. */
   porCobrarHoy: boolean;
   /** Saldo exigible hoy (cuotas con vencimiento ≤ hoy). */
   exigibleHoy: number;
+  /** La mayor mora entre los créditos. */
   diasMora: number;
   cobradoHoy: number;
   pagosHoy: PagoLocal[];
@@ -94,33 +112,34 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
   let cobradoTotal = 0;
   let exigibleTotal = 0;
   const filas: FilaRuta[] = e.clientes.map((cliente) => {
-    const creditos = creditosDe.get(cliente.id) ?? [];
-    let principal: Credito | null = null;
-    let cuotasPrincipal: CuotaVista[] = [];
-    let masAntigua: string | null = null;
     let saldoTotal = 0;
     let exigible = 0;
-    for (const cr of creditos) {
+    const abiertos: CreditoFila[] = [];
+    for (const cr of creditosDe.get(cliente.id) ?? []) {
       const cuotas = porCredito.get(cr.id) ?? [];
       saldoTotal += saldoDe(cuotas);
       for (const c of cuotas) if (c.saldo > 0 && c.vencimiento <= e.hoy) exigible += c.saldo;
-      const abierta = cuotas
+      const cuota = cuotas
         .filter((c) => c.saldo > 0)
-        .map((c) => c.vencimiento)
-        .sort()[0];
-      if (abierta && (masAntigua === null || abierta < masAntigua)) {
-        masAntigua = abierta;
-        principal = cr;
-        cuotasPrincipal = cuotas;
-      }
+        .sort((a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero)[0];
+      if (!cuota) continue;
+      const gracia = cr.condiciones?.dias_gracia ?? e.diasGracia ?? 0;
+      abiertos.push({
+        credito: cr,
+        cuotas,
+        saldo: saldoDe(cuotas),
+        cuota,
+        porCobrarHoy: cuota.vencimiento <= e.hoy,
+        diasMora: diasMora(cuotas, e.hoy, gracia),
+      });
     }
-    const abiertas = cuotasPrincipal
-      .filter((c) => c.saldo > 0)
-      .sort((a, b) => a.vencimiento.localeCompare(b.vencimiento) || a.numero - b.numero);
-    const cuotaACobrar = abiertas[0] ?? null;
-    const porCobrarHoy = cuotaACobrar !== null && cuotaACobrar.vencimiento <= e.hoy;
-    const gracia = principal?.condiciones?.dias_gracia ?? e.diasGracia ?? 0;
-    const mora = diasMora(cuotasPrincipal, e.hoy, gracia);
+    // Orden estable: ante el mismo vencimiento manda el que venía primero.
+    abiertos.sort((a, b) => a.cuota.vencimiento.localeCompare(b.cuota.vencimiento));
+    const principal = abiertos[0] ?? null;
+    const cuotaACobrar = principal?.cuota ?? null;
+    const porCobrarHoy = abiertos.some((a) => a.porCobrarHoy);
+    const mora = Math.max(0, ...abiertos.map((a) => a.diasMora));
+    const deHoy = abiertos.filter((a) => a.porCobrarHoy).reduce((s, a) => s + a.cuota.saldo, 0);
     const pagosHoy = (pagosDe.get(cliente.id) ?? []).filter(pagoVigente);
     const cobradoHoy = pagosHoy.reduce((s, p) => s + p.monto, 0);
     // El total "Cobrado hoy" del cobrador no incluye lo que entró por la oficina.
@@ -137,11 +156,12 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
 
     return {
       cliente,
-      credito: principal,
-      cuotas: cuotasPrincipal,
+      creditos: abiertos,
+      credito: principal?.credito ?? null,
+      cuotas: principal?.cuotas ?? [],
       saldoTotal,
       cuotaACobrar,
-      montoSugerido: cuotaACobrar?.saldo ?? 0,
+      montoSugerido: porCobrarHoy ? deHoy : (cuotaACobrar?.saldo ?? 0),
       porCobrarHoy,
       exigibleHoy: exigible,
       diasMora: mora,
@@ -182,4 +202,18 @@ export function construirRuta(e: EntradaRuta): { filas: FilaRuta[]; resumen: Res
 
 export function filtrarFilas(filas: readonly FilaRuta[], consulta: string): FilaRuta[] {
   return filas.filter((f) => coincide(f.texto, consulta));
+}
+
+/** Nombre corto de cada crédito para distinguirlos: por el capital, numerado si se repite. */
+export function etiquetasCreditos(creditos: readonly Credito[]): Map<string, string> {
+  const vistos = new Map<string, number>();
+  const salida = new Map<string, string>();
+  for (const c of [...creditos].sort((a, b) => a.id.localeCompare(b.id))) {
+    const valor = c.capital ?? c.total;
+    const base = valor ? `crédito de ${pesosTxt(valor)}` : 'crédito';
+    const n = (vistos.get(base) ?? 0) + 1;
+    vistos.set(base, n);
+    salida.set(c.id, n > 1 ? `${base} (${n})` : base);
+  }
+  return salida;
 }

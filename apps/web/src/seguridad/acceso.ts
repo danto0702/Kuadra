@@ -17,7 +17,7 @@ import type { Boveda, RegistroBoveda } from './cripto';
 
 export const MAX_INTENTOS_PIN = 5;
 export const INACTIVIDAD_MIN_DEFECTO = 5;
-export const VERSION_TERMINOS = '2026-12-v1';
+export const VERSION_TERMINOS = '1.0';
 
 /** Se superaron los intentos de PIN: se borró todo y hay que entrar con conexión. */
 export class ErrorDatosBorrados extends Error {

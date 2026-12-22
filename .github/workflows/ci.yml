@@ -16,3 +16,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # Páginas legales, aviso de cookies y accesibilidad básica sobre lo que se publica.
+      - run: npm run cumplimiento

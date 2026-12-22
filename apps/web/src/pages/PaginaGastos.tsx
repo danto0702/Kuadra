@@ -13,10 +13,12 @@ import {
 } from '../datos/operaciones';
 import { obtenerUbicacion } from '../datos/ubicacion';
 import { Boton, CampoTexto, Icono, Tarjeta } from '../ui';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 const NOMBRE_CATEGORIA = new Map<string, string>(CATEGORIAS_GASTO);
 
 export function PaginaGastos() {
+  const { soloLectura } = useSuscripcion();
   const { entorno, db } = useApp();
   const { caja, cargando } = useRuta();
   const gastos = useLiveQuery(() => db.gastos.orderBy('id').reverse().toArray(), [db]);
@@ -133,7 +135,11 @@ export function PaginaGastos() {
             {aviso}
           </p>
         ) : null}
-        <Boton type="submit" cargando={guardando} disabled={!caja || caja.estado === 'precerrada'}>
+        <Boton
+          type="submit"
+          cargando={guardando}
+          disabled={soloLectura || !caja || caja.estado === 'precerrada'}
+        >
           Guardar gasto
         </Boton>
       </form>

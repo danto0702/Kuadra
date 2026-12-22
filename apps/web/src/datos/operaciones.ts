@@ -27,7 +27,7 @@ import type {
 } from './tipos';
 
 /** Versión de la política de tratamiento de datos que se acepta/informa en la app. */
-export const VERSION_POLITICA = '2026-12-v1';
+export const VERSION_POLITICA = '1.0';
 
 /** Error de regla de negocio con mensaje listo para mostrar. */
 export class ErrorNegocio extends Error {
@@ -201,6 +201,8 @@ export interface ParteCobro {
   referencia?: string;
   /** Foto del comprobante (solo pago digital). */
   foto?: Blob | null;
+  /** Crédito al que va esta parte; si no se dice, el de la entrada. */
+  credito_id?: string;
 }
 
 export interface EntradaCobro {
@@ -210,6 +212,8 @@ export interface EntradaCobro {
   ubicacion?: Ubicacion | null;
   /** Saldo del crédito: impide cobrar más de lo que se debe. */
   saldoCredito?: number;
+  /** Saldo de cada crédito, cuando el cobro se reparte. */
+  saldos?: Record<string, number>;
 }
 
 export function validarPartes(partes: readonly ParteCobro[], saldoCredito?: number): void {
@@ -236,18 +240,26 @@ export async function registrarCobro(
   entrada: EntradaCobro,
 ): Promise<{ grupo_pago_id: string; pagos: PagoLocal[] }> {
   validarPartes(entrada.partes, entrada.saldoCredito);
+  for (const [credito, saldo] of Object.entries(entrada.saldos ?? {})) {
+    const abono = entrada.partes
+      .filter((p) => (p.credito_id ?? entrada.credito_id) === credito)
+      .reduce((s, p) => s + p.monto, 0);
+    if (abono > saldo) throw new ErrorNegocio('El monto supera lo que debe en ese crédito.');
+  }
   const reloj = e.reloj ?? relojSistema;
   return e.db.transaction('rw', [e.db.pagos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
     const caja = exigirCajaAbierta(b.caja);
     const grupo = b.nuevoId();
     const pagos: PagoLocal[] = [];
+    // Un comprobante, una foto: la lleva la primera parte digital y la comparten las demás.
+    let conFoto = false;
     for (const parte of entrada.partes) {
       const digital = parte.metodo === 'digital';
       const pago: PagoLocal = {
         id: b.nuevoId(),
         org_id: b.contexto.org_id,
-        credito_id: entrada.credito_id,
+        credito_id: parte.credito_id ?? entrada.credito_id,
         cliente_id: entrada.cliente_id,
         ruta_id: b.contexto.ruta_id,
         cobrador_id: b.contexto.perfil_id,
@@ -270,7 +282,8 @@ export async function registrarCobro(
         mono_ms: typeof performance !== 'undefined' ? performance.now() : undefined,
         arranque_id: ARRANQUE_ID,
       };
-      const foto = digital ? (parte.foto ?? null) : null;
+      const foto = digital && !conFoto ? (parte.foto ?? null) : null;
+      if (foto) conFoto = true;
       if (foto) pago.comprobante_path = rutaFoto(pago.org_id, 'pagos', pago.id);
       await e.db.pagos.add(pago);
       if (foto) await encolarFoto(e.db, pago.comprobante_path!, `pagos:${pago.id}`, foto);

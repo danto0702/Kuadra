@@ -1,6 +1,7 @@
 /** Traduce los errores del servidor a mensajes que dicen qué hacer. */
 import { ErrorApi } from './api';
 import { pesosTxt } from './formato';
+import { esSuscripcionVencida, MENSAJE_SOLO_LECTURA } from './suscripcion';
 
 const REGLAS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [
@@ -45,9 +46,17 @@ const REGLAS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
 /** Códigos con los que `kuadra-usuarios` responde ya en lenguaje claro. */
 const DE_LA_FUNCION = ['prohibido', 'solicitud_invalida', 'no_encontrado', 'revocacion_parcial'];
 
+/** El plan no permite más rutas activas. */
+export function esLimiteDeRutas(err: unknown): boolean {
+  return err instanceof ErrorApi && err.codigo === 'KU403';
+}
+
 export function mensajeServidor(err: unknown, porDefecto: string): string {
   if (!(err instanceof ErrorApi)) return err instanceof Error ? err.message : porDefecto;
   if (err.estado === 0) return 'Sin conexión. Revisa tu señal y vuelve a intentarlo.';
+  if (esSuscripcionVencida(err)) return MENSAJE_SOLO_LECTURA;
+  // Límite de rutas del plan: el servidor ya lo explica; la pantalla agrega el enlace a /plan.
+  if (err.codigo === 'KU403') return `${err.message.replace(/\.$/, '')}.`;
   for (const [patron, texto] of REGLAS) {
     const m = patron.exec(err.message);
     if (m) return texto(m);

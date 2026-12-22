@@ -109,12 +109,23 @@ export function bandejaDemo(
     .slice(0, limite)
     .map((p) => {
       const cliente = clientes.find((c) => c.id === p.cliente_id);
-      const valor = cuotas.find((c) => c.credito_id === p.credito_id)?.valor ?? null;
-      const path = `${String(p.org_id)}/pagos/${p.id}.webp`;
-      const foto = archivos.has(path) ? path : null;
+      // Un cobro repartido: se compara su total con lo esperado de todos sus créditos.
+      const cobro = pendientes.filter((o) => o.grupo_pago_id === p.grupo_pago_id);
+      const esperadas = [...new Set(cobro.map((o) => o.credito_id))].map(
+        (id) => cuotas.find((c) => c.credito_id === id)?.valor ?? null,
+      );
+      const valor = esperadas.includes(null) ? null : esperadas.reduce<number>((s, v) => s + v!, 0);
+      const total = cobro.reduce((s, o) => s + o.monto, 0);
+      const foto =
+        [p, ...cobro]
+          .map((o) => `${String(o.org_id)}/pagos/${o.id}.webp`)
+          .find((ruta) => archivos.has(ruta)) ?? null;
       const alertas: ElementoBandeja['alertas'] = [];
       const parecido = pagos.find(
-        (o) => o.id !== p.id && digitos(o.referencia) === digitos(p.referencia),
+        (o) =>
+          o.id !== p.id &&
+          o.grupo_pago_id !== p.grupo_pago_id &&
+          digitos(o.referencia) === digitos(p.referencia),
       );
       if (parecido && digitos(p.referencia)) {
         alertas.push({
@@ -130,10 +141,10 @@ export function bandejaDemo(
           texto: 'Este cliente ya tuvo pagos rechazados',
         });
       }
-      if (valor !== null && p.monto !== valor) {
+      if (valor !== null && total !== valor) {
         alertas.push({
           codigo: 'monto_distinto',
-          texto: `El monto (${pesosTxt(p.monto)}) es distinto a la cuota esperada (${pesosTxt(valor)})`,
+          texto: `El monto (${pesosTxt(total)}) es distinto a la cuota esperada (${pesosTxt(valor)})`,
         });
       }
       if (p.cuenta_destino === 'cobrador') {

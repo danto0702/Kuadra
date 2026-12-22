@@ -83,13 +83,18 @@ export function PaginaConfiguracion() {
           cliente.
         </p>
       ) : null}
-      {rol === 'admin' ? <GuiaInicio /> : null}
+      {rol === 'admin' ? <GuiaInicio compacta /> : null}
       <nav aria-label="Secciones de configuración" className="config__nav">
         {secciones.map((s) => (
           <NavLink key={s.ruta} to={`/configuracion/${s.ruta}`} className="config__pestana">
             {s.etiqueta}
           </NavLink>
         ))}
+        {rol === 'admin' ? (
+          <Link to="/plan" className="config__pestana">
+            Mi plan
+          </Link>
+        ) : null}
       </nav>
       {!enLinea ? <SinSenal para="ver y cambiar la configuración" /> : null}
       <AvisoError texto={error} />

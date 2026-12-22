@@ -25,6 +25,8 @@ import type { Sincronizador } from '../datos/sync';
 import type { PlanVisitas } from '../datos/tipos';
 import { obtenerUbicacion } from '../datos/ubicacion';
 import { Boton, Casilla, Icono, Tarjeta } from '../ui';
+import { useSuscripcion } from '../app/useSuscripcion';
+import { MENSAJE_SOLO_LECTURA } from '../datos/suscripcion';
 
 const Lienzo = lazy(() => import('../componentes/mapa/Lienzo'));
 const PAGINA = 20;
@@ -58,6 +60,7 @@ export function PaginaMapa() {
   const { db, entorno, sync, contexto } = useApp();
   const { filas, plan, hoy, cargando } = useRuta();
   const gestion = esGestion(contexto?.rol);
+  const { soloLectura } = useSuscripcion();
   const avisos = useLiveQuery(() => db.leerMeta<string[]>('avisos_mapa'), [db]);
 
   const [estadoMapa, setEstadoMapa] = useState<EstadoLienzo | null>(null);
@@ -129,6 +132,10 @@ export function PaginaMapa() {
 
   async function guardar(cambiar: (p: PlanVisitas) => PlanVisitas) {
     setError(null);
+    if (soloLectura) {
+      setError(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     try {
       await modificarPlan(entorno, cambiar);
       programarEnvio(sync);
@@ -139,6 +146,10 @@ export function PaginaMapa() {
 
   async function ubicar(clienteId: string, punto: { lat: number; lng: number }) {
     setError(null);
+    if (soloLectura) {
+      setError(MENSAJE_SOLO_LECTURA);
+      return;
+    }
     try {
       await fijarUbicacion(entorno, clienteId, punto);
       setAnuncio('Ubicación guardada.');
@@ -373,7 +384,7 @@ export function PaginaMapa() {
               <Boton
                 variante="secundario"
                 icono="compass"
-                disabled={ubicadas.length < 2}
+                disabled={soloLectura || ubicadas.length < 2}
                 onClick={porCercania}
               >
                 Ordenar por cercanía
@@ -381,7 +392,7 @@ export function PaginaMapa() {
               <Boton
                 variante="secundario"
                 icono="pin"
-                disabled={!mapaListo || pines.length < 2 || tocados !== null}
+                disabled={soloLectura || !mapaListo || pines.length < 2 || tocados !== null}
                 onClick={() => {
                   setMarcando(null);
                   setMejora(null);
@@ -432,7 +443,7 @@ export function PaginaMapa() {
                       </button>
                       <p className="pagina__apoyo">
                         {TEXTO_PIN[estado]}
-                        {f.cuotaACobrar ? ` · ${pesosTxt(f.cuotaACobrar.saldo)}` : ''}
+                        {f.cuotaACobrar ? ` · ${pesosTxt(f.montoSugerido)}` : ''}
                         {f.cliente.lat === null ? ' · sin ubicación' : ''}
                       </p>
                     </div>
@@ -444,6 +455,7 @@ export function PaginaMapa() {
                           id={`mover-${id}-${paso}`}
                           className="parada__flecha"
                           aria-label={`${paso < 0 ? 'Subir' : 'Bajar'} ${nombre}`}
+                          disabled={soloLectura}
                           aria-disabled={paso < 0 ? i === 0 : i === paradas.length - 1}
                           onClick={() => mover(f, i, paso)}
                         >
@@ -457,6 +469,7 @@ export function PaginaMapa() {
                     </div>
                     <Casilla
                       checked
+                      disabled={soloLectura}
                       className="parada__hoy"
                       onChange={() => {
                         setMejora(null);
@@ -501,13 +514,14 @@ export function PaginaMapa() {
               <Boton
                 variante="secundario"
                 icono="target"
+                disabled={soloLectura}
                 onClick={() => void miUbicacion().then((p) => p && ponerBase(p))}
               >
                 Salir desde donde estoy
               </Boton>
               <Boton
                 variante="secundario"
-                disabled={!mapaListo}
+                disabled={soloLectura || !mapaListo}
                 onClick={() => marcar({ tipo: 'base' })}
               >
                 Elegir en el mapa
@@ -515,6 +529,7 @@ export function PaginaMapa() {
               {base ? (
                 <Boton
                   variante="fantasma"
+                  disabled={soloLectura}
                   onClick={() => {
                     setMejora(null);
                     void guardar((p) => ({ ...p, base: null, circuito: false }));
@@ -526,7 +541,7 @@ export function PaginaMapa() {
             </div>
             <Casilla
               checked={circuito}
-              disabled={!base}
+              disabled={soloLectura || !base}
               onChange={(e) => {
                 const valor = e.target.checked;
                 setMejora(null);
@@ -552,6 +567,7 @@ export function PaginaMapa() {
                       <div className="ficha__acciones">
                         <Boton
                           variante="secundario"
+                          disabled={soloLectura}
                           aria-label={`Usar mi ubicación actual para ${nombre}`}
                           onClick={() => void miUbicacion().then((p) => p && ubicar(id, p))}
                         >
@@ -559,7 +575,7 @@ export function PaginaMapa() {
                         </Boton>
                         <Boton
                           variante="secundario"
-                          disabled={!mapaListo}
+                          disabled={soloLectura || !mapaListo}
                           aria-label={`Marcar en el mapa a ${nombre}`}
                           onClick={() => marcar({ tipo: 'cliente', id, nombre })}
                         >
@@ -602,6 +618,7 @@ export function PaginaMapa() {
                   <li key={f.cliente.id}>
                     <Casilla
                       checked={false}
+                      disabled={soloLectura}
                       onChange={() => {
                         setMejora(null);
                         setAnuncio(`${nombre} agregado a las paradas de hoy.`);

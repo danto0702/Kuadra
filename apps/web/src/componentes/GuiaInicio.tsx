@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useApp } from '../app/contexto';
 import { useEnLinea } from '../app/useEnLinea';
 import type { EstadoInicio } from '../datos/admin';
-import { Icono, Tarjeta } from '../ui';
+import { Boton, Icono, Tarjeta } from '../ui';
 
 const PASOS: Array<[keyof EstadoInicio, string, string]> = [
   ['ruta', 'Crea tu primera ruta', '/configuracion/rutas'],
@@ -22,8 +22,12 @@ interface Guardada {
 
 const completa = (e: EstadoInicio) => PASOS.every(([clave]) => e[clave]);
 
-/** Puesta en marcha de una empresa nueva: cada paso con su estado real. Se va al completarse. */
-export function GuiaInicio() {
+/**
+ * Puesta en marcha de una empresa nueva: cada paso con su estado real. Se va al completarse.
+ * Con `compacta` (Configuración) los pasos van plegados para no empujar el contenido.
+ */
+export function GuiaInicio({ compacta = false }: { compacta?: boolean } = {}) {
+  const [abierta, setAbierta] = useState(false);
   const { api, db, contexto } = useApp();
   const enLinea = useEnLinea();
   const orgId = contexto?.org_id;
@@ -64,14 +68,19 @@ export function GuiaInicio() {
   if (!estado || completa(estado)) return null;
   const hechos = PASOS.filter(([clave]) => estado[clave]).length;
   return (
-    <Tarjeta className="guia" aria-labelledby="guia-titulo">
+    <Tarjeta className={compacta ? 'guia guia--compacta' : 'guia'} aria-labelledby="guia-titulo">
       <h2 id="guia-titulo" className="mas__subtitulo">
         Pon en marcha tu empresa
       </h2>
       <p className="pagina__apoyo">
         {hechos} de {PASOS.length} pasos listos
       </p>
-      <ol className="guia__pasos">
+      {compacta ? (
+        <Boton variante="secundario" aria-expanded={abierta} onClick={() => setAbierta((a) => !a)}>
+          {abierta ? 'Ocultar pasos' : 'Ver pasos'}
+        </Boton>
+      ) : null}
+      <ol className="guia__pasos" hidden={compacta && !abierta}>
         {PASOS.map(([clave, texto, ruta], i) => (
           <li key={clave}>
             <Link to={ruta} className={`guia__paso ${estado[clave] ? 'guia__paso--hecho' : ''}`}>

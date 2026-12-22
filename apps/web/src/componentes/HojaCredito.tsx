@@ -19,6 +19,7 @@ import {
 } from '../datos/plantillas';
 import type { Condiciones, ErroresCondiciones } from '../datos/plantillas';
 import type { FilaRuta } from '../datos/ruta';
+import { cuotasConPendientes, saldoDe } from '../datos/saldo';
 import type { Plantilla } from '../datos/tipos';
 import { Boton, CampoSelect, CampoTexto, Hoja } from '../ui';
 import { AvisoTasas, CamposCondiciones } from './CamposCondiciones';
@@ -29,16 +30,17 @@ const A_MANO = '';
 
 type PlantillaLocal = Plantilla & Parameters<typeof condicionesDePlantilla>[0];
 
-/** Crédito nuevo, o renovación del activo. Primero se revisa el plan y luego se confirma. */
+/** Crédito nuevo, o renovación de uno de los activos (solo su saldo). Primero se revisa el plan y luego se confirma. */
 export function HojaCredito({
   fila,
-  renovar,
+  renovarId,
   onCerrar,
 }: {
   fila: FilaRuta;
-  renovar: boolean;
+  renovarId: string | null;
   onCerrar(): void;
 }) {
+  const renovar = renovarId !== null;
   const { api, db, contexto, sync } = useApp();
   const enLinea = useEnLinea();
   const { caja, hoy } = useRuta();
@@ -54,7 +56,14 @@ export function HojaCredito({
   // El mismo id en cada intento: un doble toque o un reintento no crean dos créditos.
   const id = useRef(uuidv7());
   const enviando = useRef(false);
-  const anterior = useRef(renovar ? fila.credito : null);
+  const anterior = useRef(renovarId);
+  // Solo lo que falta del crédito que se renueva, con lo cobrado y sin enviar.
+  const saldoAnterior = useLiveQuery(async () => {
+    if (!renovarId) return 0;
+    const cuotas = await db.cuotas.where('credito_id').equals(renovarId).toArray();
+    const pagos = await db.pagos.where('credito_id').equals(renovarId).toArray();
+    return saldoDe(cuotasConPendientes(cuotas, pagos).get(renovarId) ?? []);
+  }, [db, renovarId]);
   const [plantillaId, setPlantillaId] = useState<string | null>(null);
   const [form, setForm] = useState(FORM_INICIAL);
   const [capital, setCapital] = useState('');
@@ -84,7 +93,11 @@ export function HojaCredito({
     ? condicionesDePlantilla(plantilla)
     : condicionesDe(form).condiciones;
   const valor = aEntero(capital);
-  const saldo = renovar ? fila.saldoTotal : 0;
+  const saldo = renovar
+    ? (saldoAnterior ?? fila.creditos.find((c) => c.credito.id === renovarId)?.saldo ?? 0)
+    : 0;
+  const debe = fila.saldoTotal;
+  const activos = fila.creditos.length;
   const puedeEfectivo = !!caja && (caja.estado !== 'precerrada' || contexto?.rol !== 'cobrador');
   const entrega: MetodoDesembolso =
     metodo && (metodo !== 'efectivo' || puedeEfectivo)
@@ -127,7 +140,7 @@ export function HojaCredito({
     try {
       if (renovar) {
         await sync.descargarFresca();
-        const cuotas = await db.cuotas.where('credito_id').equals(anterior.current!.id).toArray();
+        const cuotas = await db.cuotas.where('credito_id').equals(anterior.current!).toArray();
         const actual = cuotas.reduce((s, q) => s + q.valor - q.pagado, 0);
         if (actual !== saldo) {
           setAviso('El saldo cambió mientras revisabas. Mira las cifras y confirma de nuevo.');
@@ -147,7 +160,7 @@ export function HojaCredito({
           plan: vista.plan,
           metodo: entrega,
           sesionCajaId: caja?.id ?? null,
-          refinanciadoDesdeId: renovar ? anterior.current!.id : undefined,
+          refinanciadoDesdeId: renovar ? anterior.current! : undefined,
         }),
       });
       await sync.descargarFresca();
@@ -218,6 +231,12 @@ export function HojaCredito({
         </div>
       ) : (
         <form className="formulario" onSubmit={revisar} noValidate>
+          {!renovar && activos > 0 ? (
+            <p data-testid="ya-debe">
+              Ya tiene {activos === 1 ? 'un crédito activo' : `${activos} créditos activos`}: debe{' '}
+              <strong className="cifra">{pesosTxt(debe)}</strong>. El nuevo se suma a ese saldo.
+            </p>
+          ) : null}
           {renovar ? (
             <p>
               Saldo que falta por pagar <strong className="cifra">{pesosTxt(saldo)}</strong>. Se
@@ -228,9 +247,9 @@ export function HojaCredito({
             etiqueta="Valor a prestar"
             ayuda={
               valor > 0
-                ? `${pesosTxt(valor)}${cupo > 0 && valor > cupo ? `. Supera el cupo de ${pesosTxt(cupo)}.` : ''}`
+                ? `${pesosTxt(valor)}${cupo > 0 && valor > cupo ? `. Supera el cupo de ${pesosTxt(cupo)}.` : ''}${cupo > 0 && debe > 0 ? ` Ya debe ${pesosTxt(debe)}.` : ''}`
                 : cupo > 0
-                  ? `Cupo del cliente: ${pesosTxt(cupo)}`
+                  ? `Cupo del cliente: ${pesosTxt(cupo)}${debe > 0 ? `. Ya debe ${pesosTxt(debe)}.` : ''}`
                   : undefined
             }
             inputMode="numeric"

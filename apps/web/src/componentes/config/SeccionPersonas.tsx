@@ -16,16 +16,24 @@ import type { Rol } from '../../datos/tipos';
 import { useConfiguracion } from '../../pages/PaginaConfiguracion';
 import { Boton, CampoSelect, CampoTexto, Casilla, Hoja, Tarjeta } from '../../ui';
 import { AvisoError } from '../SinSenal';
+import { useSuscripcion } from '../../app/useSuscripcion';
 
 export function SeccionPersonas() {
+  const { soloLectura } = useSuscripcion();
   const { datos, enLinea } = useConfiguracion();
   const { contexto } = useApp();
   const [nueva, setNueva] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [gestionando, setGestionando] = useState<string | null>(null);
   const persona = datos.personas.find((p) => p.perfil_id === gestionando);
   return (
     <>
-      <Boton icono="user" disabled={!enLinea} onClick={() => setNueva(true)}>
+      <Boton
+        icono="user"
+        className="config__accion"
+        disabled={!enLinea || soloLectura}
+        onClick={() => setNueva(true)}
+      >
         Nueva persona
       </Boton>
       <ul className="config__lista" aria-label="Personas">
@@ -54,7 +62,15 @@ export function SeccionPersonas() {
           </Tarjeta>
         ))}
       </ul>
-      {nueva ? <HojaNuevaPersona onCerrar={() => setNueva(false)} /> : null}
+      {aviso ? (
+        <p className="banner" role="status">
+          <span>{aviso}</span>
+          <Boton variante="secundario" onClick={() => setAviso(null)}>
+            Entendido
+          </Boton>
+        </p>
+      ) : null}
+      {nueva ? <HojaNuevaPersona onCerrar={() => setNueva(false)} onYaExistia={setAviso} /> : null}
       {persona ? <HojaPersona persona={persona} onCerrar={() => setGestionando(null)} /> : null}
     </>
   );
@@ -62,7 +78,13 @@ export function SeccionPersonas() {
 
 const soloDigitos = (t: string) => t.replace(/\D/g, '');
 
-function HojaNuevaPersona({ onCerrar }: { onCerrar(): void }) {
+function HojaNuevaPersona({
+  onCerrar,
+  onYaExistia,
+}: {
+  onCerrar(): void;
+  onYaExistia(aviso: string): void;
+}) {
   const { api, contexto } = useApp();
   const { recargar, enLinea } = useConfiguracion();
   const [nombre, setNombre] = useState('');
@@ -91,7 +113,7 @@ function HojaNuevaPersona({ onCerrar }: { onCerrar(): void }) {
     setGuardando(true);
     setError(null);
     try {
-      await api.admin.usuarios({
+      const creada = await api.admin.usuarios({
         accion: 'crear',
         org_id: contexto!.org_id,
         usuario: u,
@@ -102,6 +124,11 @@ function HojaNuevaPersona({ onCerrar }: { onCerrar(): void }) {
       });
       setPin('');
       await recargar();
+      if (creada.existente) {
+        onYaExistia(
+          `El usuario ${u} ya tenía cuenta en Kuadra: se agregó a tu empresa con el PIN que ya tenía (el que escribiste no se usó).`,
+        );
+      }
       onCerrar();
     } catch (err) {
       setError(mensajeServidor(err, 'No pudimos crear la persona.'));

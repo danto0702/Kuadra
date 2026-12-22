@@ -12,11 +12,11 @@ describe('acceso', () => {
     expect(mayor).not.toBeChecked();
     expect(screen.getByRole('link', { name: 'Términos de uso' })).toHaveAttribute(
       'href',
-      'https://pascalia.lat/terminos/',
+      '/terminos/',
     );
     expect(screen.getByRole('link', { name: 'Política de datos' })).toHaveAttribute(
       'href',
-      'https://pascalia.lat/politica-de-datos/',
+      '/politica-de-datos/',
     );
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeDisabled();
   });

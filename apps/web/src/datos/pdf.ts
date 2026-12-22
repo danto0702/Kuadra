@@ -163,6 +163,9 @@ function dibujarRecibo(h: Hoja, d: DatosReciboPdf) {
   const total = d.partes.reduce((s, p) => s + p.monto, 0);
   h.linea(3);
   h.fila(['Total recibido', pesosTxt(total)], [1, 1], { tam: 14, negrita: true, derecha: [1] });
+  for (const r of d.reparto ?? []) {
+    h.fila([`Abono al ${r.etiqueta}`, pesosTxt(r.monto)], [2, 1], { tam: 10, derecha: [1] });
+  }
   h.y += 2;
   h.texto(d.saldoEtiqueta, { tam: 10, tenue: true });
   h.texto(pesosTxt(d.saldo), { tam: 13, negrita: true });

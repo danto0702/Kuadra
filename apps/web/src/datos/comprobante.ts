@@ -24,6 +24,8 @@ export interface DatosComprobante {
   fecha: string;
   zonaHoraria?: string;
   partes: ParteComprobante[];
+  /** Solo si el cobro se repartió entre varios créditos. */
+  reparto?: { etiqueta: string; monto: number }[];
   saldoNuevo: number;
   /** Número corto del comprobante. */
   numero?: string;
@@ -68,6 +70,7 @@ export function textoComprobante(d: DatosComprobante): string {
   }
   const total = d.partes.reduce((s, p) => s + p.monto, 0);
   lineas.push(`Total recibido: ${pesosTxt(total)}`);
+  for (const r of d.reparto ?? []) lineas.push(`Abono al ${r.etiqueta}: ${pesosTxt(r.monto)}`);
   lineas.push(`${d.saldoEtiqueta ?? 'Nuevo saldo'}: ${pesosTxt(d.saldoNuevo)}`);
   lineas.push('Este comprobante no es una factura electrónica.');
   lineas.push('Gracias por tu pago.');
@@ -77,4 +80,16 @@ export function textoComprobante(d: DatosComprobante): string {
 export function enlaceWhatsApp(telefono: string | null | undefined, texto: string): string {
   const numero = telefonoWhatsApp(telefono);
   return `https://wa.me/${numero ?? ''}?text=${encodeURIComponent(texto)}`;
+}
+
+/** Junta las partes del mismo método y referencia (un cobro repartido tiene una por crédito). */
+export function unirPartes(partes: readonly ParteComprobante[]): ParteComprobante[] {
+  const por = new Map<string, ParteComprobante>();
+  for (const p of partes) {
+    const clave = JSON.stringify([p.metodo, p.banco, p.referencia, p.porVerificar]);
+    const previa = por.get(clave);
+    if (previa) previa.monto += p.monto;
+    else por.set(clave, { ...p });
+  }
+  return [...por.values()];
 }

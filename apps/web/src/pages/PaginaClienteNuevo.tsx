@@ -6,8 +6,10 @@ import { crearCliente } from '../datos/operaciones';
 import { obtenerUbicacion } from '../datos/ubicacion';
 import { Boton, CampoTexto, Casilla } from '../ui';
 import { ENLACES_LEGALES } from './PantallaAcceso';
+import { useSuscripcion } from '../app/useSuscripcion';
 
 export function PaginaClienteNuevo() {
+  const { soloLectura } = useSuscripcion();
   const { entorno, contexto, sync } = useApp();
   const navegar = useNavigate();
   const [nombre, setNombre] = useState('');
@@ -107,7 +109,7 @@ export function PaginaClienteNuevo() {
           </p>
         ) : null}
         <div className="hoja__acciones">
-          <Boton type="submit" cargando={guardando}>
+          <Boton type="submit" cargando={guardando} disabled={soloLectura}>
             Guardar cliente
           </Boton>
           <Boton variante="fantasma" onClick={() => navegar(-1)}>
