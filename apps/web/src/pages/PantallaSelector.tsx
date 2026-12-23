@@ -10,6 +10,26 @@ export function PantallaSelector() {
   const [cargando, setCargando] = useState(true);
   const [eligiendo, setEligiendo] = useState<string | null>(null);
 
+  const [lento, setLento] = useState(false);
+  useEffect(() => {
+    if (!eligiendo) return;
+    const t = window.setTimeout(() => setLento(true), 4000);
+    return () => {
+      window.clearTimeout(t);
+      setLento(false);
+    };
+  }, [eligiendo]);
+
+  /** Abre una ruta o la configuración, con el botón ocupado y el error a la vista. */
+  function abrir(id: string, accion: () => Promise<void>, falla: string) {
+    setEligiendo(id);
+    setError(null);
+    void accion().catch((err: unknown) => {
+      setError(err instanceof Error && err.name === 'Error' ? err.message : falla);
+      setEligiendo(null);
+    });
+  }
+
   async function cargar() {
     setCargando(true);
     setError(null);
@@ -34,7 +54,15 @@ export function PantallaSelector() {
       <div className="acceso__tarjeta acceso__tarjeta--ancha">
         <Marca />
         <h1 className="acceso__titulo">¿Con qué ruta trabajas hoy?</h1>
-        {cargando ? <p className="pagina__apoyo">Buscando tus rutas…</p> : null}
+        {cargando && opciones.length === 0 ? (
+          <p className="pagina__apoyo">Buscando tus rutas…</p>
+        ) : null}
+        {lento ? (
+          <p className="banner" role="status">
+            <Icono id="alert" />
+            <span>Está tardando. Si tienes Kuadra abierta en otra pestaña, ciérrala.</span>
+          </p>
+        ) : null}
         {error ? (
           <p className="campo__error" role="alert">
             {error}
@@ -58,14 +86,7 @@ export function PantallaSelector() {
                     type="button"
                     className="mas__enlace selector__ruta"
                     disabled={eligiendo !== null}
-                    onClick={() => {
-                      setEligiendo(r.id);
-                      setError(null);
-                      void elegir(o, r).catch((err: unknown) => {
-                        setError(err instanceof Error ? err.message : 'No pudimos abrir esa ruta.');
-                        setEligiendo(null);
-                      });
-                    }}
+                    onClick={() => abrir(r.id, () => elegir(o, r), 'No pudimos abrir esa ruta.')}
                   >
                     <Icono id="route" />
                     <span>{eligiendo === r.id ? 'Descargando…' : r.nombre}</span>
@@ -77,7 +98,19 @@ export function PantallaSelector() {
             {o.rutas.length === 0 && o.rol === 'admin' ? (
               <>
                 <p className="pagina__apoyo">Esta empresa aún no tiene rutas.</p>
-                <Boton onClick={() => void entrarSinRuta(o)}>Configurar empresa</Boton>
+                <Boton
+                  cargando={eligiendo === o.org_id}
+                  disabled={eligiendo !== null}
+                  onClick={() =>
+                    abrir(
+                      o.org_id,
+                      () => entrarSinRuta(o),
+                      'No pudimos abrir tu empresa. Inténtalo de nuevo.',
+                    )
+                  }
+                >
+                  Configurar empresa
+                </Boton>
               </>
             ) : null}
           </Tarjeta>

@@ -486,7 +486,7 @@ export class Sincronizador {
  * aplicando los pagos pendientes encima (saldo.ts).
  */
 export async function reemplazarEstado(db: KuadraDB, d: DescargaRuta): Promise<void> {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.tablasDeDatos, async () => {
     const enCola = await db.outbox.toArray();
     const clientesPend = new Set(
       enCola

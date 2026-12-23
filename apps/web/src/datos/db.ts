@@ -131,6 +131,14 @@ export class KuadraDB extends Dexie {
     await cifrarBasePrevia(this.backendDB(), () => this.llave);
   }
 
+  /**
+   * Todo menos `sesion`. Las demás pestañas leen `sesion` todo el tiempo y el navegador puede
+   * congelarlas a mitad de lectura: una escritura que la incluyera esperaría hasta que despierten.
+   */
+  get tablasDeDatos() {
+    return this.tables.filter((t) => t.name !== 'sesion');
+  }
+
   async leerMeta<T>(clave: string): Promise<T | undefined> {
     const fila = await this.meta.get(clave);
     return fila?.valor as T | undefined;

@@ -258,7 +258,7 @@ export function ProveedorApp({
         }
         throw new Error('No pudimos descargar tu ruta. Inténtalo de nuevo.');
       }
-      await db.transaction('rw', db.tables, async () => {
+      await db.transaction('rw', db.tablasDeDatos, async () => {
         await Promise.all(TABLAS_DE_RUTA.map((t) => db[t].clear()));
         await db.meta.bulkDelete(['plan_ruta', 'avisos_mapa']);
         await db.guardarMeta('contexto', nuevo);
@@ -283,7 +283,7 @@ export function ProveedorApp({
         rol: org.rol,
         perfil_id: reg.perfil_id,
       };
-      await db.transaction('rw', db.tables, async () => {
+      await db.transaction('rw', db.tablasDeDatos, async () => {
         await Promise.all(TABLAS_DE_RUTA.map((t) => db[t].clear()));
         await db.meta.bulkDelete([
           'plan_ruta',
