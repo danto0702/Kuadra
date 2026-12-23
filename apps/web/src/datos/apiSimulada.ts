@@ -59,6 +59,8 @@ export interface OpcionesSimulada {
   bandejaCajaCerrada?: boolean;
   /** Comprobantes ficticios pendientes de verificar (para la bandeja). */
   bandeja?: number;
+  /** Jornada ya empezada: cobros de hoy y un cliente con dos créditos. */
+  jornada?: boolean;
   /** Empresa recién creada: sin rutas, clientes, plantillas ni caja. */
   vacia?: boolean;
   /** Estado del plan (por defecto, prueba con varios días por delante). */
@@ -173,7 +175,7 @@ export class ApiSimulada implements ApiKuadra {
   private contadorTokens = 0;
   private intentosFallidos = 0;
   private readonly oyentes = new Set<(t: Tokens) => void>();
-  private readonly rol: Rol;
+  private rol: Rol;
   /** Cajas, gastos, movimientos y cuenta del cobrador de la demostración. */
   readonly caja: CajaDemo;
   /** Rutas, personas, plantillas y reglas de la empresa. */
@@ -187,6 +189,9 @@ export class ApiSimulada implements ApiKuadra {
   readonly pagosEnLinea: { sembrar(referencia: string, resultado: ResultadoSimulado): void };
   /** Archivos del bucket: path -> contenido (o URL ya lista, en los ficticios). */
   readonly archivos = new Map<string, Blob | string>();
+
+  private jornada = false;
+  private nombrePerfil = 'Cobrador de demostración';
 
   constructor(opciones: OpcionesSimulada = {}) {
     this.latenciaMs = opciones.latenciaMs ?? 0;
@@ -281,6 +286,7 @@ export class ApiSimulada implements ApiKuadra {
     this.pagosEnLinea = {
       sembrar: (referencia, resultado) => this.suscripcion.sembrarEnLinea(referencia, resultado),
     };
+    this.jornada = !vacia && !!opciones.jornada;
     this.sembrar(vacia ? 0 : (opciones.clientes ?? 12));
     sembrarEmpresa(this.admin, this.rol, vacia);
     if (!vacia) this.sembrarRutas(opciones);
@@ -314,7 +320,62 @@ export class ApiSimulada implements ApiKuadra {
           cerrada_en: new Date(this.reloj.ahora() - 3_600_000).toISOString(),
         });
     }
+    if (this.jornada) this.sembrarJornada();
     this.historia = this.armarHistoria();
+  }
+
+  /** La demostración abierta cambia de perfil sin perder lo que ya se registró en los otros. */
+  usarPerfil(rol: Exclude<Rol, 'bodeguero'>): void {
+    this.rol = rol;
+    this.nombrePerfil = `${NOMBRE_ROL[rol]} de demostración`;
+    const persona = this.admin.personas.find((p) => p.perfil_id === ID_PERFIL);
+    if (persona) Object.assign(persona, { rol, nombre: this.nombrePerfil });
+    for (const r of this.caja.rutas) {
+      if (r.cobrador?.id === ID_PERFIL) r.cobrador.nombre = this.nombrePerfil;
+    }
+  }
+
+  /** Una jornada ya empezada: cobros de hoy y un cliente con dos créditos. */
+  private sembrarJornada(): void {
+    const con2 = this.creditos[1];
+    if (con2) {
+      const segundo = idDet('0000d001', 901);
+      this.creditos.push({ ...con2, id: segundo, capital: 50_000, total: 60_000, num_cuotas: 12 });
+      for (let k = 1; k <= 12; k += 1) {
+        this.cuotas.push({
+          id: idDet('0000e001', 90_000 + k),
+          credito_id: segundo,
+          numero: k,
+          vencimiento: sumarDias(this.hoy(), k - 4),
+          valor: 5000,
+          pagado: k <= 3 ? 5000 : 0,
+        });
+      }
+    }
+    // Desde el final de la lista: los primeros clientes quedan por cobrar.
+    const alDia = this.creditos.slice(-16, -1).filter((_, i) => i % 2 === 0);
+    alDia.forEach((c, i) => {
+      const digital = i % 4 === 3;
+      const en = new Date(this.reloj.ahora() - (alDia.length - i) * 11 * 60_000).toISOString();
+      this.aplicarPagoServidor({
+        id: idDet('0000f500', i + 1),
+        org_id: ID_ORG,
+        credito_id: c.id,
+        cliente_id: c.cliente_id,
+        ruta_id: idRuta(1),
+        metodo: digital ? 'digital' : 'efectivo',
+        cuenta_destino: digital ? 'negocio' : null,
+        monto: 5000 * ((i % 3) + 1),
+        banco: digital ? 'Nequi' : null,
+        referencia: digital ? `M7710${i}42` : null,
+        estado_verificacion: digital ? 'por_verificar' : 'no_aplica',
+        grupo_pago_id: idDet('0000f600', i + 1),
+        sesion_caja_id: ID_SESION_CAJA,
+        origen: 'campo',
+        client_created_at: en,
+        synced_at: en,
+      });
+    });
   }
 
   private sembrarRutas(opciones: OpcionesSimulada): void {
@@ -476,7 +537,10 @@ export class ApiSimulada implements ApiKuadra {
     const hoy = this.hoy();
     for (let i = 0; i < n; i += 1) {
       const cid = idDet('0000c001', i + 1);
-      const negocio = `${NOMBRES[i % NOMBRES.length]} ${Math.floor(i / NOMBRES.length) + 1}`;
+      const vuelta = Math.floor(i / NOMBRES.length);
+      const negocio = this.jornada
+        ? `${NOMBRES[i % NOMBRES.length]} ${SEDES[vuelta % SEDES.length]}`
+        : `${NOMBRES[i % NOMBRES.length]} ${vuelta + 1}`;
       this.clientes.push({
         id: cid,
         org_id: ID_ORG,
@@ -525,7 +589,7 @@ export class ApiSimulada implements ApiKuadra {
         ruta_id: idRuta(1),
         metodo: 'digital',
         cuenta_destino: 'negocio',
-        monto: 1000,
+        monto: this.jornada ? 5000 : 1000,
         banco: REFERENCIA_DUPLICADA_DEMO.banco,
         referencia: REFERENCIA_DUPLICADA_DEMO.referencia,
         estado_verificacion: 'por_verificar',
@@ -923,7 +987,7 @@ export class ApiSimulada implements ApiKuadra {
     this.token = t.access_token;
     return {
       ...t,
-      perfil: { id: ID_PERFIL, usuario: USUARIO_DEMO, nombre: 'Cobrador de demostración' },
+      perfil: { id: ID_PERFIL, usuario: USUARIO_DEMO, nombre: this.nombrePerfil },
     };
   }
 
@@ -1140,7 +1204,7 @@ export class ApiSimulada implements ApiKuadra {
       }
       return bandejaDemo(args, this.cobros, this.clientes, this.cuotas, this.archivos, (s) =>
         this.caja.estaCerrada(s),
-      );
+      ).map((e) => ({ ...e, cobrador: { ...e.cobrador, nombre: this.nombrePerfil } }));
     }
     if (nombre === 'verificar_pago') return this.verificarPago(args);
     if (nombre === 'proponer_reintegro') {
@@ -1199,6 +1263,9 @@ function personaDemo(
     tope_credito: null,
   };
 }
+
+const NOMBRE_ROL = { admin: 'Administrador', supervisor: 'Supervisor', cobrador: 'Cobrador' };
+const SEDES = ['de la 10', 'de la 24', 'del Parque', 'de la Plaza'];
 
 /** Quien entra, y (si la empresa ya funciona) una supervisora y dos plantillas ficticias. */
 function sembrarEmpresa(admin: AdminDemo, rol: Rol, vacia: boolean): void {

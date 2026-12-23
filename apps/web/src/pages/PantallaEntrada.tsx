@@ -5,10 +5,11 @@ import { guardarPerfil, leerPerfil, olvidarPerfil } from '../app/perfiles';
 import type { PerfilElegible } from '../app/perfiles';
 import { PantallaAcceso } from './PantallaAcceso';
 import { PantallaBienvenida } from './PantallaBienvenida';
+import { PantallaDemo } from './PantallaDemo';
 
 /** Sin sesión local: primero el selector de perfil; después, la entrada de ese perfil. */
 export function PantallaEntrada() {
-  const { demo } = useApp();
+  const { demo, cambiarPerfilDemo } = useApp();
   const { search } = useLocation();
   const navegar = useNavigate();
   // `?correo=1` (quien activa o cambia su contraseña) equivale a elegir dueño.
@@ -29,6 +30,7 @@ export function PantallaEntrada() {
     document.documentElement.scrollTop = 0;
   }, [perfil]);
 
+  if (cambiarPerfilDemo) return <PantallaDemo />;
   if (demo) return <PantallaAcceso />;
   if (!perfil) {
     return (

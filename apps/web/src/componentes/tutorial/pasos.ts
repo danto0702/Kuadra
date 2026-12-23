@@ -13,8 +13,12 @@ export interface Paso {
   destino?: string;
 }
 
-export function pasosPara(rol: Rol, escritorio: boolean): Paso[] {
+const SIN_SENAL = 'Trabaja aunque no haya señal';
+
+/** `demo`: el recorrido de la demostración, sin entrada ni instalación y con algo para probar. */
+export function pasosPara(rol: Rol, escritorio: boolean, demo = false): Paso[] {
   if (rol === 'bodeguero') return [];
+  if (demo) return pasosDemo(rol, pasosPara(rol, escritorio), escritorio);
 
   /** En móvil las secciones secundarias están dentro de «Más». */
   const enBarra = (ruta: string) => escritorio || DESTINOS_PRINCIPALES.some((d) => d.ruta === ruta);
@@ -61,7 +65,7 @@ export function pasosPara(rol: Rol, escritorio: boolean): Paso[] {
 
   const sinSenal: Paso = {
     id: 'sin-senal',
-    titulo: 'Trabaja aunque no haya señal',
+    titulo: SIN_SENAL,
     parrafos: [
       'Los cobros, gastos y novedades se guardan en el teléfono y se envían cuando vuelve la señal.',
       `${escritorio ? 'Abajo en el menú' : 'Arriba'} ves cuántos registros están «sin enviar» o «Todo enviado».`,
@@ -218,6 +222,66 @@ export function pasosPara(rol: Rol, escritorio: boolean): Paso[] {
         'Abre la caja del día.',
       ],
       destino: '/',
+    },
+  ];
+}
+
+const PRUEBA: Record<Exclude<Rol, 'bodeguero'>, string[]> = {
+  admin: [
+    'Aprueba o rechaza un pago en «Verificación».',
+    'Mira el recaudo por ruta en «Reportes».',
+    'Cierra una caja en «Caja».',
+    'Arriba toca «Cambiar perfil», entra como cobrador y haz un cobro.',
+  ],
+  supervisor: [
+    'Aprueba o rechaza un pago en «Verificación».',
+    'Abre la caja que falta en «Caja».',
+    'Arriba toca «Cambiar perfil» y mira qué ve el cobrador.',
+  ],
+  cobrador: [
+    'Cobra una cuota en efectivo y mira cómo cambia tu caja.',
+    'Registra un gasto.',
+    'Cobra otra cuota en digital.',
+    'Arriba toca «Cambiar perfil», entra como dueño y verifica ese pago.',
+  ],
+};
+
+function pasosDemo(rol: Exclude<Rol, 'bodeguero'>, reales: Paso[], escritorio: boolean): Paso[] {
+  const pasos = reales
+    .filter((p) => p.id !== 'volver' && !(rol === 'admin' && p.id === 'instalar'))
+    .map((p): Paso => {
+      if (p.id === 'bienvenida') {
+        return {
+          ...p,
+          titulo: 'Te damos la bienvenida a la demostración',
+          parrafos: [
+            `Estás como ${nombreRol(rol).toLowerCase()}. ${DESCRIPCIONES[rol]}`,
+            'Todos los datos son ficticios. Para repetir este recorrido: «Más» → «Ver tutorial».',
+          ],
+        };
+      }
+      // En la vida real este paso también explica la instalación; aquí, solo la señal.
+      if (p.id === 'instalar') {
+        return { ...p, id: 'sin-senal', titulo: SIN_SENAL, parrafos: p.parrafos.slice(1) };
+      }
+      if (p.id === 'configurar') {
+        return {
+          ...p,
+          titulo: 'Así se configura tu empresa',
+          parrafos: ['Al empezar, «Ruta» te guía paso a paso. Aquí ya está todo listo.'],
+        };
+      }
+      return p;
+    });
+  return [
+    ...pasos,
+    {
+      id: 'prueba',
+      titulo: 'Ahora pruébalo tú',
+      parrafos: escritorio
+        ? ['Algunas ideas:']
+        : ['Algunas ideas. Lo que no veas abajo está en «Más»:'],
+      lista: PRUEBA[rol],
     },
   ];
 }

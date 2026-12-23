@@ -176,11 +176,8 @@ async function capturasDeLaApp() {
   const foto = async (medida, ruta, archivo, recorte) => {
     const { contexto, pagina } = await nuevo({ ...medida, deviceScaleFactor: 2 });
     await pagina.goto(`${BASE}/?demo=1`);
-    await pagina.getByLabel('Usuario').fill('demo');
-    for (const d of '123456') await pagina.getByRole('button', { name: d, exact: true }).click();
-    await pagina.getByRole('checkbox', { name: /Acepto los/ }).check();
-    await pagina.getByRole('checkbox', { name: /mayor de 18/ }).check();
-    await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await pagina.getByRole('button', { name: /^Dueño o administrador/ }).click();
+    await pagina.getByRole('button', { name: 'Saltar tutorial' }).click({ timeout: 15000 });
     await pagina.locator('ul.ruta > li').first().waitFor({ timeout: 15000 });
     if (ruta !== '/') {
       await pagina
@@ -504,7 +501,7 @@ async function consentimiento() {
     ['Rechazar opcionales', false],
     ['Aceptar todas', true],
   ]) {
-    for (const ruta of ['/terminos/', '/planes', '/?demo=1']) {
+    for (const ruta of ['/terminos/', '/planes', '/?demo=1&rol=admin']) {
       const { contexto, pagina } = await nuevo(CHICO, {}, { consentido: false });
       await pagina.goto(`${BASE}${ruta}`);
       const aviso = pagina.getByRole(ruta === '/terminos/' ? 'dialog' : 'region', {
@@ -523,7 +520,7 @@ async function consentimiento() {
         ),
       );
       assert.deepEqual(botones[0], botones[1], 'los botones no pesan igual');
-      if (ruta === '/?demo=1' && !esperado) {
+      if (ruta === '/?demo=1&rol=admin' && !esperado) {
         // El teclado del PIN se puede usar aun sin decidir.
         await pagina.getByRole('heading', { name: 'Entra a tu ruta' }).waitFor();
         await captura(pagina, 'legal-aviso-en-la-app-320', false);
@@ -565,7 +562,7 @@ async function conServiceWorker() {
 
 async function acceso() {
   const { contexto, pagina } = await nuevo(CHICO);
-  await pagina.goto(`${BASE}/?demo=1`);
+  await pagina.goto(`${BASE}/?demo=1&rol=admin`);
   await pagina.getByText('¿Olvidaste tu contraseña?').click();
   await pagina.getByRole('link', { name: /WhatsApp/ }).waitFor();
   assert.equal(

@@ -60,8 +60,8 @@ export function Tutorial({ pasos, escritorio, onCerrar, accionFinal }: TutorialP
       document.removeEventListener('keydown', alTeclear, true);
       inertes.forEach((e) => e.removeAttribute('inert'));
       document.body.style.overflow = desborde;
-      if (previo?.isConnected && previo !== document.body) previo.focus();
-      else document.getElementById('contenido')?.focus();
+      if (previo?.isConnected && previo !== document.body) previo.focus({ preventScroll: true });
+      else document.getElementById('contenido')?.focus({ preventScroll: true });
     };
   }, []);
 

@@ -207,3 +207,76 @@ export async function e2eBienvenida(navegador, ok, sinDesbordamiento) {
     ok(`tutorial cobrador ${nombre}: repetir desde Más, resaltado, Escape`);
   }
 }
+
+export async function e2eDemo(navegador, ok, sinDesbordamiento) {
+  // La demostración abierta: elegir perfil, tutorial solo, y lo registrado se ve en los otros.
+  const recorrido = async ([nombre, medida]) => {
+    const { contexto, pagina, errores } = await nuevo(navegador, medida);
+    const elegir = (perfil) => pagina.getByRole('button', { name: perfil }).click();
+    const seccion = (n) =>
+      pagina
+        .getByRole('navigation', { name: 'Principal' })
+        .getByRole('link', { name: n, exact: true });
+    const cambiar = async () => {
+      await pagina.getByRole('button', { name: 'Cambiar perfil' }).click();
+      await pagina.getByRole('heading', { name: '¿Qué perfil quieres probar?' }).waitFor();
+    };
+    await pagina.goto(`${URL_BASE}/?demo=1`);
+    await pagina.getByRole('heading', { name: '¿Qué perfil quieres probar?' }).waitFor();
+    await sinDesbordamiento(pagina, `demo ${nombre}`);
+    await captura(pagina, `demo-${nombre}`);
+    for (const [perfil, clave] of [
+      [/^Dueño/, 'dueno'],
+      [/^Supervisor/, 'supervisor'],
+      [/^Cobrador/, 'cobrador'],
+    ]) {
+      await elegir(perfil);
+      await pagina.getByRole('dialog').waitFor({ timeout: 15000 });
+      const r = await recorrer(pagina, `demo ${clave} ${nombre}`, sinDesbordamiento, async (n) => {
+        if (n === 1) await captura(pagina, `demo-${clave}-${nombre}-paso1`, false);
+      });
+      assert.equal(r.pasos, 7);
+      await captura(pagina, `demo-${clave}-${nombre}-prueba`, false);
+      await pagina.getByRole('button', { name: 'Empezar' }).click();
+      await pagina.locator('ul.ruta > li').first().waitFor({ timeout: 15000 });
+      await sinDesbordamiento(pagina, `demo ruta ${clave} ${nombre}`);
+      await captura(pagina, `demo-${clave}-${nombre}-ruta`, false);
+      if (clave !== 'cobrador') await cambiar();
+    }
+    // Un cobro en efectivo como cobrador aparece luego en los cobros del dueño.
+    await seccion('Cobros').click();
+    const filas = pagina.getByText('Enviado', { exact: false });
+    await filas.first().waitFor();
+    const antes = await filas.count();
+    await seccion('Ruta').click();
+    await pagina
+      .getByRole('button', { name: /^Cobrar/ })
+      .first()
+      .click();
+    await pagina.getByRole('button', { name: 'Efectivo', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Confirmar', exact: true }).click();
+    await pagina.getByRole('heading', { name: 'Cobro registrado' }).waitFor();
+    await pagina.keyboard.press('Escape');
+    await pagina.getByRole('dialog').waitFor({ state: 'detached' });
+    await seccion('Cobros').click();
+    await pagina.waitForFunction(
+      (n) => document.body.innerText.split('Enviado').length - 1 > n,
+      antes,
+    );
+    await cambiar();
+    await elegir(/^Dueño/);
+    await pagina.getByRole('button', { name: 'Saltar tutorial' }).click({ timeout: 15000 });
+    await seccion('Cobros').click();
+    await filas.nth(antes).waitFor();
+    // Al recargar pide el PIN y lo dice.
+    await pagina.reload();
+    await pagina.getByText('123456', { exact: true }).waitFor();
+    await pagina.getByRole('button', { name: 'Elegir otro perfil o salir' }).click();
+    await pagina.getByRole('button', { name: 'Salir de la demostración' }).click();
+    await pagina.getByRole('heading', { name: '¿Cómo vas a usar Kuadra?' }).waitFor();
+    assert.deepEqual(errores, []);
+    await contexto.close();
+    ok(`demostración ${nombre}: tres perfiles con tutorial, datos compartidos y salida`);
+  };
+  await Promise.all(MEDIDAS.map(recorrido));
+}

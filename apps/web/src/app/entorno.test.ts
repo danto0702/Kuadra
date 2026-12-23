@@ -32,4 +32,15 @@ describe('modo demostración', () => {
     expect(abrir('/?correo=1')).toBe(false);
     expect(abrir('/')).toBe(false);
   });
+
+  it('sin rol en la dirección, el perfil lo elige el visitante y se conserva', () => {
+    abrir('/?demo=1&rol=supervisor');
+    expect(localStorage.getItem('kuadra.demo.fijo')).toBe('1');
+    abrir('/?demo=1');
+    expect(localStorage.getItem('kuadra.demo.fijo')).toBe('0');
+    expect(localStorage.getItem('kuadra.demo.rol')).toBeNull();
+    localStorage.setItem('kuadra.demo.rol', 'cobrador');
+    abrir('/?demo=1');
+    expect(localStorage.getItem('kuadra.demo.rol')).toBe('cobrador');
+  });
 });

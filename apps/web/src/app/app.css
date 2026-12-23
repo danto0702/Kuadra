@@ -157,6 +157,31 @@
   font-weight: 600;
 }
 
+.banner--demo {
+  flex-wrap: wrap;
+}
+.banner--demo > span:first-of-type {
+  flex: 1 1 150px;
+}
+.banner__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.banner__acciones > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .vacio {
   display: flex;
   flex-direction: column;

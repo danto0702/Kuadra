@@ -38,18 +38,21 @@ function Marca() {
 export function Shell() {
   const escritorio = useEscritorio();
   const { pendientes, rechazados } = usePendientes();
-  const { demo, contexto } = useApp();
+  const { demo, contexto, cambiarPerfilDemo } = useApp();
   const navegar = useNavigate();
   const rol = contexto?.rol;
-  const pasos = rol ? pasosPara(rol, escritorio) : [];
-  // Solo en el primer ingreso de esta persona en este dispositivo, y nunca solo en la demostración.
+  const pasos = rol ? pasosPara(rol, escritorio, !!cambiarPerfilDemo) : [];
+  // Solo en el primer ingreso de esta persona en este dispositivo, y en la demostración, al elegir perfil.
   // Si la app se bloquea antes de terminar, este componente se desmonta y vuelve a abrirse.
   const [tutorial, setTutorial] = useState(
     () =>
-      !demo && !!contexto && pasos.length > 0 && !tutorialVisto(contexto.perfil_id, contexto.rol),
+      (!demo || !!cambiarPerfilDemo) &&
+      !!contexto &&
+      pasos.length > 0 &&
+      !tutorialVisto(contexto.perfil_id, contexto.rol, demo),
   );
   function cerrarTutorial() {
-    if (contexto) marcarTutorialVisto(contexto.perfil_id, contexto.rol);
+    if (contexto) marcarTutorialVisto(contexto.perfil_id, contexto.rol, demo);
     setTutorial(false);
   }
   return (
@@ -80,10 +83,18 @@ export function Shell() {
       <main id="contenido" tabIndex={-1} className="contenido">
         <div className="contenido__ancho">
           {demo ? (
-            <p className="banner" role="note">
+            <div className="banner banner--demo" role="note">
               <Icono id="alert" />
               <span>Datos de demostración ficticios</span>
-            </p>
+              {cambiarPerfilDemo ? (
+                <span className="banner__acciones">
+                  <button type="button" onClick={() => void cambiarPerfilDemo()}>
+                    Cambiar perfil
+                  </button>
+                  <a href="/planes">Pedir mi prueba</a>
+                </span>
+              ) : null}
+            </div>
           ) : null}
           <AvisoSuscripcion />
           <VerTutorial.Provider value={pasos.length > 0 ? () => setTutorial(true) : null}>

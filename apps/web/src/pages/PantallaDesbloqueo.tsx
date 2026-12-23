@@ -1,13 +1,22 @@
 import { useEffect, useState } from 'react';
 import { EntradaPin } from '../componentes/EntradaPin';
 import { useApp } from '../app/contexto';
+import { PIN_DEMO } from '../datos/demo';
 import { ErrorPinConIntentos } from '../seguridad/acceso';
 import { soportaBiometria } from '../seguridad/biometria';
 import { Boton, Hoja } from '../ui';
 import { Marca } from './PantallaAcceso';
 
 export function PantallaDesbloqueo() {
-  const { perfil, desbloquear, desbloquearConBiometria, acceso, cerrarYBorrar } = useApp();
+  const {
+    perfil,
+    desbloquear,
+    desbloquearConBiometria,
+    acceso,
+    cerrarYBorrar,
+    demo,
+    cambiarPerfilDemo,
+  } = useApp();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -63,6 +72,13 @@ export function PantallaDesbloqueo() {
         <Marca />
         <h1 className="acceso__titulo">Hola, {perfil?.nombre ?? 'de nuevo'}</h1>
         <p className="pagina__apoyo">Escribe tu PIN para seguir. Funciona sin conexión.</p>
+        {demo ? (
+          <p className="banner" role="note">
+            <span>
+              Es la demostración: el PIN es <strong>{PIN_DEMO}</strong>.
+            </span>
+          </p>
+        ) : null}
         <EntradaPin
           valor={pin}
           onCambio={setPin}
@@ -83,6 +99,11 @@ export function PantallaDesbloqueo() {
             disabled={ocupado}
           >
             Usar huella o rostro
+          </Boton>
+        ) : null}
+        {cambiarPerfilDemo ? (
+          <Boton variante="secundario" onClick={() => void cambiarPerfilDemo()}>
+            Elegir otro perfil o salir
           </Boton>
         ) : null}
         <Boton variante="fantasma" onClick={() => setConfirmar(true)}>

@@ -31,6 +31,7 @@ function salirDeDemostracion() {
   for (const clave of [
     'kuadra.demo',
     'kuadra.demo.rol',
+    'kuadra.demo.fijo',
     'kuadra.demo.ciego',
     'kuadra.demo.vacia',
   ]) {

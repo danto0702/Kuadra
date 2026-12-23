@@ -28,7 +28,9 @@ import type {
 } from '../datos/tipos';
 import type { Entorno as EntornoDatos } from '../datos/operaciones';
 import { ErrorDatosBorrados, ServicioAcceso, VERSION_TERMINOS } from '../seguridad/acceso';
+import { olvidarTutoriales } from '../componentes/tutorial/vistos';
 import { desactivarDemo } from './entorno';
+import type { PerfilElegible } from './perfiles';
 import type { Entorno } from './entorno';
 
 export type Fase = 'iniciando' | 'acceso' | 'crear-pin' | 'bloqueada' | 'elegir' | 'lista';
@@ -58,7 +60,9 @@ interface ValorApp {
   /** Mensaje para la pantalla de acceso (p. ej. "se borraron los datos"). */
   aviso: string | null;
   iniciarSesion(usuario: string, pin: string, aceptoTerminos: boolean): Promise<void>;
-  entrarDemo(): Promise<void>;
+  entrarDemo(perfil?: PerfilElegible): Promise<void>;
+  /** Demostración abierta: vuelve a elegir perfil. `null` si el rol es fijo o no es demostración. */
+  cambiarPerfilDemo: (() => Promise<void>) | null;
   /** Acceso con correo (dueños/administradores): después se pide un PIN para este dispositivo. */
   iniciarSesionCorreo(correo: string, contrasena: string): Promise<void>;
   crearPin(pin: string): Promise<void>;
@@ -141,7 +145,7 @@ export function ProveedorApp({
   inactividadMs?: number;
   children: ReactNode;
 }) {
-  const { db, api, demo } = base;
+  const { db, api, demo, prepararDemo } = base;
   const acceso = useMemo(() => new ServicioAcceso(db, api), [db, api]);
   const [fase, setFase] = useState<Fase>('iniciando');
   const [perfil, setPerfil] = useState<PerfilApp | null>(null);
@@ -390,9 +394,19 @@ export function ProveedorApp({
   );
 
   const entrarDemo = useCallback(
-    () => iniciarSesion(USUARIO_DEMO, PIN_DEMO, false),
-    [iniciarSesion],
+    async (elegido?: PerfilElegible) => {
+      if (elegido) {
+        prepararDemo?.(elegido);
+        olvidarTutoriales();
+      }
+      await iniciarSesion(USUARIO_DEMO, PIN_DEMO, false);
+    },
+    [iniciarSesion, prepararDemo],
   );
+  const cambiarPerfilDemo = useCallback(async () => {
+    await acceso.cerrarEnServidor();
+    await borrarYVolver(null);
+  }, [acceso, borrarYVolver]);
 
   const iniciarSesionCorreo = useCallback(
     async (correo: string, contrasena: string) => {
@@ -533,6 +547,7 @@ export function ProveedorApp({
     aviso,
     iniciarSesion,
     entrarDemo,
+    cambiarPerfilDemo: prepararDemo ? cambiarPerfilDemo : null,
     iniciarSesionCorreo,
     crearPin,
     cancelarPin,

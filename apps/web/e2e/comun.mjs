@@ -66,7 +66,9 @@ export async function tecleaPin(pagina, pin) {
 /** Abre la app en modo demostración y espera a que el service worker controle la página. */
 export async function abrirDemo(contexto, opciones = '') {
   const pagina = await contexto.newPage();
-  await pagina.goto(`${URL_BASE}/?demo=1${opciones}`);
+  // Con el rol en la dirección, el perfil es fijo y se entra por la pantalla de acceso.
+  const rol = opciones.includes('rol=') ? '' : '&rol=admin';
+  await pagina.goto(`${URL_BASE}/?demo=1${rol}${opciones}`);
   await pagina.evaluate(() => navigator.serviceWorker.ready);
   await pagina.reload();
   await pagina.waitForFunction(() => navigator.serviceWorker.controller !== null);

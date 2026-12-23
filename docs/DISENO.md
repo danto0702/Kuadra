@@ -45,5 +45,5 @@ Estados de dinero siempre con color **y** texto/icono (nunca solo color).
 
 ## Entrada y tutorial
 
-- Todo entra por `/`. Sin sesión local ni perfil elegido: bienvenida con selector de perfil (dueño o administrador, supervisor, cobrador, sin cuenta). La elección se recuerda (`kuadra.perfil`) y es solo comodidad: el rol lo da el servidor. `?correo=1` equivale a elegir dueño; la demostración no muestra la bienvenida.
-- Tutorial del primer ingreso por persona y rol en cada dispositivo (no en demostración), repetible en Más. Pasos como datos en `componentes/tutorial/pasos.ts`; resalta el enlace con `data-tour`. Al cambiar la interfaz, revisar sus textos.
+- Todo entra por `/`. Sin sesión local ni perfil elegido: bienvenida con selector de perfil (dueño o administrador, supervisor, cobrador, sin cuenta). La elección se recuerda (`kuadra.perfil`) y es solo comodidad: el rol lo da el servidor. `?correo=1` equivale a elegir dueño; la demostración tiene su propio selector (`/?demo=1`): se entra sin PIN y lo registrado en un perfil se ve en los otros hasta recargar. Con `&rol=` el perfil queda fijo (pruebas).
+- Tutorial del primer ingreso por persona y rol en cada dispositivo, y en la demostración cada vez que se elige perfil (versión propia: `pasosDemo`), repetible en Más. Pasos como datos en `componentes/tutorial/pasos.ts`; resalta el enlace con `data-tour`. Al cambiar la interfaz, revisar sus textos.
