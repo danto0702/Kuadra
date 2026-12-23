@@ -1,0 +1,44 @@
+# Servidor de Kuadra. Railway pone el certificado y la redirección a HTTPS delante.
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	root * {$RAIZ:/srv}
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://dfzoqenxvpqkzkuakmli.supabase.co; font-src 'self' data:; connect-src 'self' https://dfzoqenxvpqkzkuakmli.supabase.co wss://dfzoqenxvpqkzkuakmli.supabase.co https://tiles.openfreemap.org; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "geolocation=(self), camera=(self), publickey-credentials-get=(self), publickey-credentials-create=(self), microphone=(), payment=(), usb=()"
+		# Quitar al lanzar: los textos legales aún son borradores y no deben salir en buscadores.
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Los archivos con huella nunca cambian; lo demás se revisa siempre para recibir versiones nuevas.
+	@huella path /assets/*
+	header @huella Cache-Control "public, max-age=31536000, immutable"
+	@resto not path /assets/*
+	header @resto Cache-Control "no-cache"
+
+	@legal path_regexp legal ^/(politica-de-datos|terminos|reembolsos|politica-de-cookies|eliminar-mis-datos|aviso-legal)$
+	redir @legal /{re.legal.1}/ 301
+
+	# Un archivo que no existe es 404; cualquier otra dirección la resuelve la app.
+	@app {
+		not path_regexp \.[a-z0-9]+$
+		not path_regexp ^/(politica-de-datos|terminos|reembolsos|politica-de-cookies|eliminar-mis-datos|aviso-legal)/$
+	}
+	rewrite @app /index.html
+	file_server
+
+	handle_errors {
+		header Cache-Control "no-store"
+		respond "{err.status_code}" {err.status_code}
+	}
+}

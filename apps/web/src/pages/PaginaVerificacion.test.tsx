@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { montarApp, montarConSesion, teclearPin } from '../test/montar';
@@ -21,6 +21,53 @@ describe('bandeja de verificación', () => {
     await screen.findByText('Quedan 7');
     await waitFor(() => expect(pago()).toBe(primero));
     expect(await db.decisiones.count()).toBe(0);
+  });
+
+  it('Z vuelve al mismo comprobante aunque la decisión tarde en terminar de guardarse', async () => {
+    const { db } = await montar();
+    await bandeja();
+    const primero = pago();
+    const poner = db.decisiones.put.bind(db.decisiones);
+    let soltar = () => undefined as void;
+    const espera = new Promise<void>((r) => (soltar = r));
+    db.decisiones.put = (async (d: never) => {
+      const clave = await poner(d);
+      await espera;
+      return clave;
+    }) as never;
+    await userEvent.keyboard('a');
+    await screen.findByText('Quedan 6');
+    await userEvent.keyboard('z');
+    await screen.findByText('Quedan 7');
+    await waitFor(() => expect(pago()).toBe(primero));
+    await act(async () => {
+      soltar();
+      await espera;
+    });
+    expect(pago()).toBe(primero);
+  });
+
+  it('Z muestra el comprobante deshecho desde el primer momento', async () => {
+    const { db } = await montar();
+    await bandeja();
+    const primero = pago();
+    await userEvent.keyboard('a');
+    await screen.findByText('Quedan 6');
+    const borrar = db.decisiones.delete.bind(db.decisiones);
+    let soltar = () => undefined as void;
+    const espera = new Promise<void>((r) => (soltar = r));
+    db.decisiones.delete = (async (id: string) => {
+      await borrar(id);
+      await espera;
+    }) as never;
+    await userEvent.keyboard('z');
+    await screen.findByText('Quedan 7');
+    expect(pago()).toBe(primero);
+    await act(async () => {
+      soltar();
+      await espera;
+    });
+    expect(pago()).toBe(primero);
   });
 
   it('R y un número rechaza con ese motivo; 4 exige texto', async () => {

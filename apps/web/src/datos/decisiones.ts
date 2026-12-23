@@ -91,9 +91,13 @@ export class ColaDecisiones {
 
   /**
    * Quita una decisión que aún no se ha enviado (por defecto, la última).
-   * Devuelve la decisión deshecha, o null si ya no se puede.
+   * Devuelve la decisión deshecha, o null si ya no se puede. `alQuitar` corre justo antes de
+   * borrarla, para que la pantalla ya esté en su lugar cuando la lista se entere.
    */
-  async deshacer(pagoId?: string): Promise<DecisionPendiente | null> {
+  async deshacer(
+    pagoId?: string,
+    alQuitar?: (d: DecisionPendiente) => void,
+  ): Promise<DecisionPendiente | null> {
     const todas = await this.op.db.decisiones.orderBy('orden').toArray();
     const d = pagoId ? todas.find((x) => x.pago_id === pagoId) : todas[todas.length - 1];
     // Con un intento fallido previo no se sabe si el servidor la aplicó: no se deshace.
@@ -101,6 +105,7 @@ export class ColaDecisiones {
       return null;
     }
     this.canceladas.add(d.pago_id);
+    alQuitar?.(d);
     await this.op.db.decisiones.delete(d.pago_id);
     return d;
   }

@@ -174,6 +174,8 @@ function Bandeja({ orgId }: { orgId: string }) {
     deshechos.current.delete(id);
     setRechazando(false);
     const proximo = visibles[indice + 1] ?? visibles[indice - 1];
+    // Antes de guardar: la lista se entera primero y un Z rápido no debe perder su lugar después.
+    setActualId(proximo?.pago.id ?? null);
     await cola.agregar({
       pago_id: id,
       aprobar,
@@ -182,15 +184,14 @@ function Bandeja({ orgId }: { orgId: string }) {
       cliente: actual.cliente.apodo || actual.cliente.nombre,
       monto: actual.pago.monto,
     });
-    setActualId(proximo?.pago.id ?? null);
   }
 
   async function deshacer(pagoId?: string) {
-    const d = await cola.deshacer(pagoId);
-    if (!d) return;
-    decididos.current.delete(d.pago_id);
-    deshechos.current.add(d.pago_id);
-    setActualId(d.pago_id);
+    await cola.deshacer(pagoId, (d) => {
+      decididos.current.delete(d.pago_id);
+      deshechos.current.add(d.pago_id);
+      setActualId(d.pago_id);
+    });
   }
 
   const teclas = useRef<(e: KeyboardEvent) => void>(() => undefined);
