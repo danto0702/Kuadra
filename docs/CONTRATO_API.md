@@ -199,6 +199,31 @@ Las acciones `enlace` y `enlace_clave` llevan `Authorization: Bearer <JWT de pla
 
 `version_terminos`, `politica_version`: hasta 40 caracteres. Contraseña: 10 caracteres mínimo, 72 bytes máximo.
 
+## Acceso temporal de soporte (migración `20261223001400`)
+
+La empresa autoriza, PascalIA entra y **cada ingreso queda a la vista de la empresa**. Solo lectura. La concesión no tiene beneficiario fijo (`admin_id` null = cualquier administrador de la plataforma) y ya no se inserta por la API: solo con `autorizar_soporte`. `soporte_activo(org)` exige concesión sin vencer y un ingreso propio registrado hace menos de una hora; sin eso no se lee nada, tampoco directo por la API.
+
+| RPC (schema `kuadra`) | Quién | Devuelve / efecto |
+|---|---|---|
+| `autorizar_soporte(p_org_id, p_motivo, p_horas)` | admin | concesión. Motivo 5 a 300 caracteres; horas 24, 72 o 168 (`22023`); ya hay una vigente: `55000`. Funciona en solo lectura |
+| `soporte_estado(p_org_id)` | admin | `{vigente, historial}` (historial: últimas 20, incluida la vigente) |
+| `revocar_soporte(p_concesion_id)` | admin | ya existía |
+| `plataforma_soporte(p_org_id = null)` | plataforma | `[{org_id, org_nombre, motivo, creada_en, hasta}]` vigentes |
+| `soporte_entrar(p_org_id)` | plataforma | `{hasta, ingreso_vence}`. Registra `soporte_ingreso` en `auditoria` y `plataforma_eventos`; con un ingreso propio aún vigente no registra otro. Sin permiso: `42501` |
+| `soporte_ver(p_org_id, p_vista, p_id = null, p_busqueda = null)` | plataforma con ingreso vigente | `jsonb` según la vista. `42501` si venció, se revocó o falta el ingreso; `22023` vista, búsqueda o cliente no válidos |
+
+Concesión: `{id, motivo, creada_en, creada_por_nombre, hasta, revocada, ingresos: [fecha]}` (hasta 50 ingresos, el más reciente primero). Nunca trae correo ni identidad de quien entró.
+
+| Vista | Forma |
+|---|---|
+| `resumen` | `{rutas: [{nombre, activa, cobrador, clientes}], personas: [{nombre, usuario, rol, activo}], cajas_abiertas: [{ruta, fecha, estado}], por_verificar: {cantidad, monto}}` |
+| `clientes` | `p_busqueda` de 2 letras o más (nombre o apodo, sin tildes), máximo 50: `[{id, nombre, ruta, bloqueado, creditos_vigentes}]` |
+| `cliente` | `p_id`: `{id, nombre, ruta, bloqueado, creditos: [{id, estado, fecha_inicio, total, saldo, cuotas: [{numero, vencimiento, valor, saldo, estado}], pagos: [{monto, metodo, estado, fecha}]}]}`; `estado` del pago: `vigente`, `por_verificar`, `verificado`, `rechazado` o `anulado` |
+| `cajas` | últimas 30: `[{ruta, fecha, estado, base_inicial, efectivo_esperado, efectivo_contado, diferencia}]` |
+| `historial` | últimas 100 de auditoría: `[{fecha, actor, accion, tabla}]`, sin `datos` |
+
+`soporte_ver` es la única puerta: las tablas siguen cerradas al soporte por la API. No devuelve documento, teléfonos, dirección, coordenadas, referencias, referencias de pago ni fotos. La app no guarda nada de lo consultado: vive en memoria.
+
 ## Varios créditos activos por cliente (migración `20261222001200`)
 
 Un cliente puede tener varios créditos activos. Un cobro que los cubre son **varios pagos con el mismo `grupo_pago_id`**, uno por crédito (y por método si es mixto). Cada parte va a un solo `credito_id` y se verifica, rechaza o anula por separado.

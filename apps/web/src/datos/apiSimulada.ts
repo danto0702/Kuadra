@@ -10,6 +10,8 @@ import type { VarianteDemo } from './suscripcionDemo';
 import type { ApiPagos, ResultadoSimulado } from './pagosEnLinea';
 import type { ApiPlataforma } from './plataforma';
 import type { CreditoDemo } from './creditosDemo';
+import { SoporteDemo } from './soporteDemo';
+import type { DatosSoporteDemo } from './soporteDemo';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import { hoyISO, relojSistema } from './reloj';
@@ -176,6 +178,8 @@ export class ApiSimulada implements ApiKuadra {
   readonly caja: CajaDemo;
   /** Rutas, personas, plantillas y reglas de la empresa. */
   readonly admin: AdminDemo;
+  /** Acceso temporal de soporte. */
+  private readonly soporte: SoporteDemo;
   /** Planes, suscripción y panel de plataforma. */
   readonly suscripcion: SuscripcionDemo;
   readonly plataforma: ApiPlataforma;
@@ -227,7 +231,14 @@ export class ApiSimulada implements ApiKuadra {
         return { n: l.length, monto: l.reduce((s, p) => s + p.monto, 0) };
       },
     });
+    this.soporte = new SoporteDemo({
+      orgId: ID_ORG,
+      orgNombre: this.org.nombre,
+      ahora: () => this.reloj.ahora(),
+      datos: () => this.datosSoporte(),
+    });
     this.admin = new AdminDemo({
+      soporte: this.soporte,
       pasar: () => this.pasar(),
       rol: () => this.rol,
       perfilId: ID_PERFIL,
@@ -239,6 +250,7 @@ export class ApiSimulada implements ApiKuadra {
       exigirCupoRuta: () => this.suscripcion.exigirCupoRuta(),
     });
     this.suscripcion = new SuscripcionDemo({
+      soporte: this.soporte,
       variante: opciones.suscripcion,
       plataforma: opciones.plataforma,
       orgId: ID_ORG,
@@ -541,6 +553,60 @@ export class ApiSimulada implements ApiKuadra {
 
   private vigentes(): PagoServidor[] {
     return this.cobros.filter((p) => !p.anulado_en && p.estado_verificacion !== 'rechazado');
+  }
+
+  /** Lo que se puede consultar con un permiso de soporte: sin documento, teléfono ni dirección. */
+  private datosSoporte(): DatosSoporteDemo {
+    const persona = (id: string | null) =>
+      this.admin.personas.find((p) => p.perfil_id === id)?.nombre ?? null;
+    return {
+      rutas: this.admin.rutas.map((r) => ({
+        id: r.id,
+        nombre: r.nombre,
+        activa: r.activa,
+        cobrador: persona(r.cobrador_id),
+      })),
+      personas: this.admin.personas.map((p) => ({
+        nombre: p.nombre,
+        usuario: p.usuario,
+        rol: p.rol,
+        activo: p.activo,
+      })),
+      clientes: this.clientes.map((c) => ({
+        id: c.id,
+        ruta_id: c.ruta_id,
+        nombre: c.nombre,
+        apodo: c.apodo,
+        bloqueado: c.bloqueado ?? false,
+      })),
+      creditos: this.creditos.map((c) => ({
+        id: c.id,
+        cliente_id: c.cliente_id,
+        estado: (c as { estado?: string }).estado ?? 'activo',
+        fecha_inicio: c.fecha_inicio ?? this.hoy(),
+      })),
+      cuotas: this.cuotas,
+      pagos: this.cobros.map((p) => ({
+        credito_id: p.credito_id,
+        monto: p.monto,
+        metodo: String(p.metodo),
+        estado: p.anulado_en
+          ? 'anulado'
+          : p.estado_verificacion === 'no_aplica' || !p.estado_verificacion
+            ? 'vigente'
+            : p.estado_verificacion,
+        fecha: String(p.client_created_at ?? new Date(this.reloj.ahora()).toISOString()),
+      })),
+      cajas: this.caja.sesiones.map((s) => ({
+        ruta: this.caja.rutas.find((r) => r.id === s.ruta_id)?.nombre ?? 'Ruta',
+        fecha: s.fecha,
+        estado: s.estado,
+        base_inicial: s.base_inicial,
+        efectivo_esperado: s.esperado,
+        efectivo_contado: s.contado,
+        diferencia: s.diferencia,
+      })),
+    };
   }
 
   private revertir(pago: PagoServidor): void {

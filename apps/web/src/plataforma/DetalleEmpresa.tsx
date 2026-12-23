@@ -12,6 +12,7 @@ import { Cargando, dia, HojaAccion, mensajePanel, useConsulta, usePanel } from '
 import { HojaEnlace } from './HojaEnlace';
 import type { EnlaceListo } from './HojaEnlace';
 import { ListaPagos } from './Pagos';
+import { TarjetaSoporte } from './Soporte';
 
 type Abierta = 'pago' | 'ajustar' | 'suspender' | null;
 
@@ -106,6 +107,8 @@ export function DetalleEmpresa() {
               <p className="pagina__apoyo">Sin pagos.</p>
             )}
           </Tarjeta>
+
+          <TarjetaSoporte orgId={id} />
 
           <ServiciosEmpresa orgId={id} servicios={datos.servicios} recargar={cargar} />
 

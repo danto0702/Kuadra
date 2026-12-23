@@ -22,6 +22,7 @@ import type {
 } from './plataforma';
 import { diasEntre, MENSAJE_SOLO_LECTURA } from './suscripcion';
 import type { Ciclo, EstadoSuscripcion, Suscripcion } from './suscripcion';
+import type { SoporteDemo } from './soporteDemo';
 
 export type VarianteDemo = 'prueba' | 'por_vencer' | 'activa' | 'gracia' | 'solo_lectura';
 
@@ -35,6 +36,7 @@ export interface OpcionesSuscripcionDemo {
   ahora(): number;
   rutasActivas(): number;
   usuarios(): number;
+  soporte: SoporteDemo;
 }
 
 interface Estado {
@@ -910,7 +912,8 @@ export class SuscripcionDemo {
     esAdmin: async () => this.sesionPlataforma && this.ctx.plataforma === true,
     rpc: async <T>(nombre: string, args: Fila = {}) => {
       if (!this.sesionPlataforma || !this.ctx.plataforma) throw sinPermiso();
-      return structuredClone(this.ejecutar(nombre, args)) as T;
+      const soporte = this.ctx.soporte.rpcPlataforma(nombre, args);
+      return structuredClone(soporte ? soporte.valor : this.ejecutar(nombre, args)) as T;
     },
     enlace: async (accion): Promise<Enlace> => {
       if (!this.sesionPlataforma || !this.ctx.plataforma) throw sinPermiso();

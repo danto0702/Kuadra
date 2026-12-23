@@ -2,6 +2,8 @@ import { Link } from 'react-router';
 import { pesosTxt } from '../datos/formato';
 import type { Resumen } from '../datos/plataforma';
 import { ETIQUETA_ESTADO } from '../datos/textos';
+import type { SoporteVigente } from '../datos/soporte';
+import { fechaHora } from '../datos/soporte';
 import type { EstadoSuscripcion } from '../datos/suscripcion';
 import { Tarjeta } from '../ui';
 import { Cargando, useConsulta } from './comunes';
@@ -40,6 +42,7 @@ export function PanelResumen() {
             {cifra('Ingreso de este mes', pesosTxt(datos.ingreso_mes))}
             {cifra('Mensual recurrente', pesosTxt(datos.mensual_recurrente))}
           </ul>
+          <PermisosDeSoporte />
           <h2 className="mas__subtitulo">Empresas por estado</h2>
           <ul className="panel__cifras" aria-label="Empresas por estado">
             {(Object.keys(ETIQUETA_ESTADO) as EstadoSuscripcion[]).map((e) => (
@@ -52,5 +55,28 @@ export function PanelResumen() {
         </>
       ) : null}
     </>
+  );
+}
+
+/** Si el servidor aún no tiene la función (o falla), no se muestra nada. */
+function PermisosDeSoporte() {
+  const { datos } = useConsulta<SoporteVigente[]>('plataforma_soporte');
+  if (!datos?.length) return null;
+  return (
+    <Tarjeta className="ficha__bloque" aria-labelledby="res-soporte">
+      <h2 id="res-soporte" className="mas__subtitulo">
+        Con permiso de soporte ({datos.length})
+      </h2>
+      <ul className="ficha__lista">
+        {datos.map((s) => (
+          <li key={s.org_id} className="ficha__fila">
+            <Link to={`/plataforma/empresas/${s.org_id}`} className="enlace-plan">
+              {s.org_nombre}
+            </Link>
+            <span className="pagina__apoyo">vence {fechaHora(s.hasta)}</span>
+          </li>
+        ))}
+      </ul>
+    </Tarjeta>
   );
 }

@@ -4,6 +4,7 @@
  */
 import type { OrgConfig, Rol } from './tipos';
 import type { Condiciones } from './plantillas';
+import type { EstadoSoporte } from './soporte';
 
 export interface RutaAdmin {
   id: string;
@@ -118,4 +119,8 @@ export interface ApiAdmin {
   ): Promise<void>;
   actualizarOrg(orgId: string, cambios: { nombre: string; config: OrgConfig }): Promise<void>;
   actualizarCliente(id: string, cambios: CambiosCliente): Promise<void>;
+  /** Acceso temporal de soporte (solo administradores). */
+  leerSoporte(orgId: string): Promise<EstadoSoporte>;
+  autorizarSoporte(orgId: string, motivo: string, horas: number): Promise<void>;
+  quitarSoporte(concesionId: string): Promise<void>;
 }

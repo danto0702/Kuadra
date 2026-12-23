@@ -12,6 +12,7 @@ import { e2eConfiguracion } from './configuracion.mjs';
 import { e2eMapa } from './mapa.mjs';
 import { e2ePlan } from './plan.mjs';
 import { e2eReportes } from './reportes.mjs';
+import { e2eSoporte } from './soporte.mjs';
 
 const servidor = await iniciarServidor();
 const navegador = await abrirNavegador();
@@ -482,6 +483,7 @@ try {
   await e2eReportes(navegador, ok, sinDesbordamiento);
   await e2eConfiguracion(navegador, ok, sinDesbordamiento);
   await e2ePlan(navegador, ok, sinDesbordamiento);
+  await e2eSoporte(navegador, ok, sinDesbordamiento);
 
   // Manifiesto instalable
   const manifiesto = await (await fetch(`${URL_BASE}/manifest.webmanifest`)).json();

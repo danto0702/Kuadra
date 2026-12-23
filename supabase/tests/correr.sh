@@ -44,9 +44,10 @@ SALIDA5="$(mktemp)"
 SALIDA6="$(mktemp)"
 SALIDA7="$(mktemp)"
 SALIDA8="$(mktemp)"
+SALIDA9="$(mktemp)"
 detener() {
   como_pg "$PGBIN/pg_ctl" -D "$DIR" -m fast stop >/dev/null 2>&1 || true
-  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8"
+  rm -f "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8" "$SALIDA9"
 }
 trap detener EXIT
 
@@ -54,15 +55,15 @@ como_pg "$PGBIN/initdb" -D "$DIR" -U postgres -A trust -E UTF8 --no-locale >/dev
 como_pg "$PGBIN/pg_ctl" -D "$DIR" -o "-p $PUERTO -k $DIR -c listen_addresses=''" -l "$DIR/servidor.log" -w start >/dev/null
 
 psql_() { "$PGBIN/psql" -X -q -h "$DIR" -p "$PUERTO" "$@"; }
-BASES="kuadra_test kuadra_test2 kuadra_test3 kuadra_test4 kuadra_test5 kuadra_test6 kuadra_test7 kuadra_test8"
+BASES="kuadra_test kuadra_test2 kuadra_test3 kuadra_test4 kuadra_test5 kuadra_test6 kuadra_test7 kuadra_test8 kuadra_test9"
 for BD in $BASES; do
   psql_ -U postgres -d postgres -v ON_ERROR_STOP=1 -c "create database $BD" >/dev/null
 done
 echo "PostgreSQL $("$PGBIN/postgres" --version | awk '{print $3}') en el puerto $PUERTO"
 
 # Las migraciones se aplican con un rol sin superusuario ni BYPASSRLS (propietario del schema).
-# Ocho bases: kuadra_test (etapa 1), _test2 (2B), _test3 (3A), _test4 (etapa 4), _test5 (etapa 5),
-# _test6 (etapa 6), _test7 (etapa 7) y _test8 (etapa 8), cada una con dos pasadas (idempotencia).
+# Nueve bases: kuadra_test (etapa 1), _test2 (2B), _test3 (3A), _test4 (etapa 4), _test5 (etapa 5),
+# _test6 (etapa 6), _test7 (etapa 7), _test8 (etapa 8) y _test9 (soporte), cada una con dos pasadas (idempotencia).
 for BD in $BASES; do
   echo "== Stub de Supabase ($BD)"
   psql_ -U postgres -d "$BD" -v ON_ERROR_STOP=1 -f "$AQUI/stub_supabase.sql" >/dev/null
@@ -165,7 +166,25 @@ comprobar "$R" '"motivo": "duplicado"' "$(un_periodo 211 por_revisar)" \
   "(concurrencia) dos transacciones aprobadas a la vez: un periodo y duplicado"
 cat "$SALIDA8"
 
-for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8"; do
+echo "== Pruebas de soporte"
+psql_ -U postgres -d kuadra_test9 -f "$AQUI/kuadra_test_soporte.sql" >"$SALIDA9" 2>&1 || true
+# Carrera: dos autorizaciones a la vez para la misma empresa; la segunda espera y falla.
+autorizar() {
+  echo "begin; set local role authenticated; select set_config('request.jwt.claims', '{\"sub\":\"11000000-0000-0000-0000-000000000001\"}', true); select kuadra.autorizar_soporte('22000000-0000-0000-0000-000000000003', 'Carrera de soporte', 24); select pg_sleep($1); commit;"
+}
+psql_ -U postgres -d kuadra_test9 -v ON_ERROR_STOP=1 -c "$(autorizar 1.5)" >/dev/null 2>&1 &
+A=$!
+sleep 0.5
+R="$(psql_ -U postgres -d kuadra_test9 -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -c "$(autorizar 0)" 2>&1 || true)"
+wait "$A" || echo "FAIL - la sesion A de la carrera de soporte fallo" >>"$SALIDA9"
+if grep -q 55000 <<<"$R" && [ "$(psql_ -U postgres -d kuadra_test9 -At -c "select count(*) = 1 from kuadra.concesiones_soporte where org_id = '22000000-0000-0000-0000-000000000003'")" = "t" ]; then
+  echo "ok - (concurrencia) dos autorizaciones a la vez: una sola concesion" >>"$SALIDA9"
+else
+  echo "FAIL - carrera de autorizar_soporte: $R" >>"$SALIDA9"
+fi
+cat "$SALIDA9"
+
+for S in "$SALIDA" "$SALIDA2" "$SALIDA3" "$SALIDA4" "$SALIDA5" "$SALIDA6" "$SALIDA7" "$SALIDA8" "$SALIDA9"; do
   if grep -Eq 'ERROR|FAIL' "$S"; then
     echo "RESULTADO: FALLO" >&2
     exit 1

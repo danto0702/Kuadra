@@ -11,6 +11,7 @@ import type {
   RutaAdmin,
   UsoRuta,
 } from './admin';
+import type { EstadoSoporte } from './soporte';
 import type { OrgConfig } from './tipos';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,6 +43,25 @@ export class AdminSupabase implements ApiAdmin {
     private readonly url: string,
     private readonly clave: string,
   ) {}
+
+  async leerSoporte(orgId: string): Promise<EstadoSoporte> {
+    const r = revisar(await this.cliente.rpc('soporte_estado', { p_org_id: orgId }));
+    return r.data as unknown as EstadoSoporte;
+  }
+
+  async autorizarSoporte(orgId: string, motivo: string, horas: number): Promise<void> {
+    revisar(
+      await this.cliente.rpc('autorizar_soporte', {
+        p_org_id: orgId,
+        p_motivo: motivo,
+        p_horas: horas,
+      }),
+    );
+  }
+
+  async quitarSoporte(concesionId: string): Promise<void> {
+    revisar(await this.cliente.rpc('revocar_soporte', { p_concesion_id: concesionId }));
+  }
 
   async leer(orgId: string): Promise<DatosConfig> {
     const de = (tabla: string, columnas: string) =>

@@ -572,7 +572,7 @@ end $$;
 -- (l) SuperAdmin y concesiones de soporte
 -- ---------------------------------------------------------------------------
 do $$
-declare v_conc uuid := kt.id('org', 9);
+declare v_conc uuid;
 begin
   perform kt.root();
   perform kt.como(7);
@@ -581,14 +581,19 @@ begin
   perform kt.afirma(kt.n('select count(*) from kuadra.pagos') = 0 and kt.n('select count(*) from kuadra.sesiones_caja') = 0
                     and kt.n('select count(*) from kuadra.clientes') = 0 and kt.n('select count(*) from kuadra.creditos') = 0, '(l) SuperAdmin sin concesion no lee datos de cartera');
   perform kt.root();
-  -- concesion vigente en A y vencida en B
-  insert into kuadra.concesiones_soporte (org_id, admin_id, motivo, creada_en, hasta) values
-    (kt.id('org', 1), kt.id('user', 7), 'Ticket 1', now() - interval '1 minute', now() + interval '1 hour'),
-    (kt.id('org', 2), kt.id('user', 7), 'Ticket vencido', now() - interval '2 hours', now() - interval '1 hour');
+  -- concesion vigente en A y vencida en B (con un ingreso reciente en B: solo falla por vencida)
+  insert into kuadra.concesiones_soporte (org_id, admin_id, motivo, creada_en, hasta, ultimo_ingreso_en, ultimo_ingreso_por) values
+    (kt.id('org', 1), kt.id('user', 7), 'Ticket 1', now() - interval '1 minute', now() + interval '1 hour', null, null),
+    (kt.id('org', 2), kt.id('user', 7), 'Ticket vencido', now() - interval '2 hours', now() - interval '1 hour',
+     now() - interval '1 minute', kt.id('user', 7));
   perform kt.como(7);
-  perform kt.afirma(kt.n(format('select count(*) from kuadra.pagos where org_id = %L', kt.id('org', 1))) > 0, '(l) con concesion vigente lee pagos de A');
-  perform kt.afirma(kt.n(format('select count(*) from kuadra.clientes where org_id = %L', kt.id('org', 1))) > 0, '(l) con concesion vigente lee clientes de A');
-  perform kt.afirma(kt.n(format('select count(*) from kuadra.pagos where org_id = %L', kt.id('org', 2))) = 0, '(l) concesion vencida no da acceso a B');
+  perform kt.afirma(kt.n(format('select count(*) from kuadra.pagos where org_id = %L', kt.id('org', 1))) = 0, '(l) con concesion pero sin ingreso registrado no lee pagos de A');
+  perform kuadra.soporte_entrar(kt.id('org', 1));
+  perform kt.falla(format('select kuadra.soporte_entrar(%L)', kt.id('org', 2)), 'ya venció', '(l) no se entra con una concesion vencida');
+  perform kt.afirma((kuadra.soporte_ver(kt.id('org', 1), 'resumen') -> 'por_verificar') is not null, '(l) con ingreso consulta pagos de A con soporte_ver');
+  perform kt.afirma((select sum((r ->> 'clientes')::int) from jsonb_array_elements(kuadra.soporte_ver(kt.id('org', 1), 'resumen') -> 'rutas') r) > 0, '(l) con ingreso consulta clientes de A con soporte_ver');
+  perform kt.afirma(kt.n('select count(*) from kuadra.pagos') = 0 and kt.n('select count(*) from kuadra.clientes') = 0, '(l) las tablas siguen cerradas aun con ingreso');
+  perform kt.falla(format('select kuadra.soporte_ver(%L, ''resumen'')', kt.id('org', 2)), 'no está activo', '(l) concesion vencida no da acceso a B');
   perform kt.falla(format('insert into kuadra.pagos (org_id, credito_id, cliente_id, ruta_id, cobrador_id, sesion_caja_id, metodo, monto) values (%L,%L,%L,%L,%L,%L,''efectivo'',1000)',
                    kt.id('org', 1), kt.id('cred', 1), kt.id('cli', 1), kt.id('ruta', 1), kt.id('user', 3), kt.id('ses', 1)),
                    'row-level security', '(l) la concesion es de solo lectura: no inserta pagos');
@@ -598,11 +603,18 @@ begin
   perform kt.falla(format('select * from kuadra.cerrar_sesion_caja(%L, 0)', kt.id('ses', 1)), 'sin permiso', '(l) la concesion no permite cerrar cajas');
   perform kt.falla(format('update kuadra.pagos set monto = 1 where id = %L', kt.id('pago', 1)), 'permission denied', '(l) la concesion no permite UPDATE');
   perform kt.falla('select count(*) from kuadra.plataforma_admins', 'permission denied', '(l) nadie lee plataforma_admins por la API');
-  -- el admin de la organizacion otorga y revoca concesiones
+  -- el admin de la organizacion otorga y revoca concesiones (solo con autorizar_soporte)
   perform kt.como(1);
   perform kt.falla(format('insert into kuadra.concesiones_soporte (org_id, admin_id, motivo, hasta) values (%L,%L,''largo'', now() + interval ''40 days'')', kt.id('org', 1), kt.id('user', 7)),
-                   'row-level security', '(l) una concesion no puede durar mas de 30 dias');
-  execute format('insert into kuadra.concesiones_soporte (id, org_id, admin_id, motivo, hasta) values (%L,%L,%L,''Ticket 2'', now() + interval ''1 day'')', v_conc, kt.id('org', 1), kt.id('user', 7));
+                   'permission denied', '(l) no se insertan concesiones directamente');
+  perform kt.falla(format('select kuadra.autorizar_soporte(%L, ''Ticket largo'', 960)', kt.id('org', 1)),
+                   'duración', '(l) una concesion no puede durar mas de 7 dias');
+  perform kt.falla(format('select kuadra.autorizar_soporte(%L, ''Ticket 2'', 24)', kt.id('org', 1)),
+                   'vigente', '(l) no hay dos concesiones vigentes a la vez');
+  -- el admin revoca la concesion vigente de A (Ticket 1) con la funcion
+  perform kuadra.revocar_soporte(c.id) from kuadra.concesiones_soporte c where c.org_id = kt.id('org', 1) and c.motivo = 'Ticket 1';
+  perform kt.ok('(l) el admin revoca la concesion vigente de Ticket 1');
+  v_conc := (kuadra.autorizar_soporte(kt.id('org', 1), 'Ticket 2', 24) ->> 'id')::uuid;
   perform kt.ok('(l) el admin de la organizacion otorga una concesion');
   perform kt.como(2);
   perform kt.falla(format('select kuadra.revocar_soporte(%L)', v_conc), 'sin permiso', '(l) otro admin no revoca la concesion');
@@ -610,15 +622,12 @@ begin
   perform kuadra.revocar_soporte(v_conc); perform kt.ok('(l) el admin revoca su concesion');
   perform kt.root();
   perform kt.falla(format('update kuadra.concesiones_soporte set hasta = now() + interval ''10 days'' where id = %L', v_conc), 'acortar', '(l) una concesion no se puede extender');
-  -- el admin revoca tambien la concesion vigente de A (Ticket 1) con la funcion
-  perform kt.como(1);
-  perform kuadra.revocar_soporte(c.id) from kuadra.concesiones_soporte c where c.org_id = kt.id('org', 1) and c.motivo = 'Ticket 1';
-  perform kt.ok('(l) el admin revoca la concesion vigente de Ticket 1');
 end $$;
 -- en otra transaccion la revocacion ya rige
 do $$ begin
   perform kt.como(7);
   perform kt.afirma(kt.n(format('select count(*) from kuadra.pagos where org_id = %L', kt.id('org', 1))) = 0, '(l) revocada la concesion, el SuperAdmin pierde el acceso');
+  perform kt.falla(format('select kuadra.soporte_ver(%L, ''resumen'')', kt.id('org', 1)), 'no está activo', '(l) revocada la concesion, soporte_ver falla');
 end $$;
 
 -- ---------------------------------------------------------------------------

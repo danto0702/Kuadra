@@ -14,6 +14,7 @@ import { Pagos } from './Pagos';
 import { Planes } from './Planes';
 import { PanelResumen } from './Resumen';
 import { Solicitudes } from './Solicitudes';
+import { PaginaSoporte } from './Soporte';
 import './plataforma.css';
 
 const SECCIONES = [
@@ -74,13 +75,14 @@ export function Plataforma() {
           {!enLinea ? <SinSenal para="usar el panel" /> : null}
           <p className="pagina__apoyo">
             Aquí ves cuentas, planes y cuántas rutas y usuarios hay. No se ven clientes, créditos,
-            saldos ni recaudos de ninguna empresa.
+            saldos ni recaudos de ninguna empresa, salvo que ella autorice soporte temporal.
           </p>
           <Routes>
             <Route path="/plataforma" element={<Outlet />}>
               <Route index element={<PanelResumen />} />
               <Route path="empresas" element={<Empresas />} />
               <Route path="empresas/:id" element={<DetalleEmpresa />} />
+              <Route path="empresas/:id/soporte" element={<PaginaSoporte />} />
               <Route path="pagos" element={<Pagos />} />
               <Route path="solicitudes" element={<Solicitudes />} />
               <Route path="planes" element={<Planes />} />

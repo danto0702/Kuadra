@@ -18,6 +18,8 @@ import type {
 import type { CajaDemo } from './cajaDemo';
 import { PIN_DEMO } from './demo';
 import { RE_PIN, RE_TELEFONO, RE_USUARIO } from './personas';
+import type { EstadoSoporte } from './soporte';
+import type { SoporteDemo } from './soporteDemo';
 import type { Cliente, Credito, Organizacion, Rol } from './tipos';
 
 export interface RutaDemoAdmin extends RutaAdmin {
@@ -31,6 +33,7 @@ export interface ContextoAdminDemo {
   perfilId: string;
   org: Organizacion;
   caja: CajaDemo;
+  soporte: SoporteDemo;
   clientes: Cliente[];
   creditos: Array<Credito & { estado?: string }>;
   /** Reglas del plan: KU402 en solo lectura, KU403 al pasar el límite de rutas. */
@@ -55,6 +58,28 @@ export class AdminDemo implements ApiAdmin {
 
   private soloAdmin(): void {
     if (this.ctx.rol() !== 'admin') throw rls();
+  }
+
+  private quien(): string {
+    return this.personas.find((p) => p.perfil_id === this.ctx.perfilId)?.nombre ?? 'Administrador';
+  }
+
+  async leerSoporte(orgId: string): Promise<EstadoSoporte> {
+    await this.ctx.pasar();
+    this.soloAdmin();
+    return structuredClone(this.ctx.soporte.estado(orgId));
+  }
+
+  async autorizarSoporte(orgId: string, motivo: string, horas: number): Promise<void> {
+    await this.ctx.pasar();
+    this.soloAdmin();
+    this.ctx.soporte.autorizar(orgId, motivo, horas, this.quien());
+  }
+
+  async quitarSoporte(concesionId: string): Promise<void> {
+    await this.ctx.pasar();
+    this.soloAdmin();
+    this.ctx.soporte.revocar(concesionId, this.quien());
   }
 
   agregarRuta(r: RutaDemoAdmin): void {

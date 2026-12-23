@@ -28,6 +28,7 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 | `20261222001100_kuadra_suscripciones.sql`      | Etapa 8: planes, suscripciones, pagos, solo lectura (`KU402`), límite de rutas (`KU403`), plataforma, solicitudes y activación.                                                                                                                |
 | `20261222001200_kuadra_varios_creditos.sql`    | Varios créditos por cliente: misma referencia entre las partes de un cobro, `grupo_pago_id` en oficina y bandeja por grupo.                                                                                                                    |
 | `20261222001300_kuadra_pagos_en_linea.sql`     | Pago en línea con Wompi: intentos, confirmación única y lista por revisar.                                                                                                                                                                     |
+| `20261223001400_kuadra_soporte.sql`            | Acceso temporal de soporte: autorizar, ingreso registrado y consulta de solo lectura (`soporte_ver`).                                                                                                                                          |
 
 `20261222000700_kuadra_verificacion.sql` (etapa 4): bandeja de verificación, `registrar_pago_oficina`, `novedades_ruta`, `descargar_ruta` ampliada, bucket `kuadra-comprobantes` y sus dos políticas en `storage.objects`. Contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa4.sql` (base `kuadra_test4`).
 
@@ -40,6 +41,10 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 - **Libro mayor**: `pagos` (efectivo/digital, cuenta destino, verificación, anulación), `asignaciones_pago` (puente pago-cuota; solo se marca la reversión). Vista `saldos_cuota` (`security_invoker`): `valor`, `pagado`, `saldo`, `estado` (`pendiente`/`parcial`/`pagada`) derivados de asignaciones no revertidas de pagos no anulados ni rechazados.
 - **Caja y auditoría**: `sesiones_caja`, `gastos`, `movimientos_caja`, `auditoria`.
 - Todas las tablas llevan `org_id` y las referencias entre tablas usan FKs compuestas `(org_id, id)`, por lo que es imposible mezclar filas de organizaciones distintas (ni siquiera con `service_role`).
+
+## Acceso de soporte (`20261223001400`)
+
+El administrador de la empresa autoriza un acceso temporal (`autorizar_soporte`: 1, 3 o 7 días, con motivo) y lo quita con `revocar_soporte`. La plataforma entra con `soporte_entrar`, que anota cada ingreso en la auditoría de la empresa y en `plataforma_eventos`; el ingreso vale una hora. `soporte_activo` exige ese ingreso. La única puerta a los datos es `soporte_ver`, de solo lectura y sin documento, teléfonos, dirección, coordenadas, referencias ni fotos: las políticas RLS no abren ninguna tabla al soporte. Formas en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_soporte.sql` (base `kuadra_test9`). Pendiente de aplicar.
 
 ## Motor de créditos en servidor (etapa 2B)
 
@@ -171,14 +176,14 @@ Errores: `{ "error": "<codigo>", "mensaje": "<texto en español>" }` con código
 
 ## Roles y permisos
 
-| Rol (`rol_miembro`) | Lectura                                                        | Escritura directa                                                                                                        |
-| ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `admin`             | Toda su organización (incluida auditoría).                     | Rutas, membresías, plantillas, clientes, sesiones de caja, pagos de oficina, movimientos, concesiones de soporte.        |
-| `supervisor`        | Solo sus rutas (`ruta_supervisores`).                          | Clientes, pagos, gastos y movimientos de sus rutas; abre sesiones de caja. Verifica pagos, aprueba gastos y cierra caja. |
-| `cobrador`          | Solo su ruta (`rutas.cobrador_id = auth.uid()`).               | `INSERT` en clientes (sin cupo/bloqueo), novedades, pagos propios, gastos propios y movimientos `entrega_parcial`.       |
-| `bodeguero`         | Solo `rutas` y su membresía. Sin pagos, cajas ni saldos.       | Ninguna por ahora (inventario llega después).                                                                            |
-| SuperAdmin          | `organizaciones`. Datos de una organización solo con concesión | Ninguna sobre datos de organizaciones (la concesión de soporte es solo lectura, máximo 30 días, revocable por el admin). |
-| `anon`              | Nada (sin privilegios sobre el schema).                        | Nada.                                                                                                                    |
+| Rol (`rol_miembro`) | Lectura                                                            | Escritura directa                                                                                                        |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `admin`             | Toda su organización (incluida auditoría).                         | Rutas, membresías, plantillas, clientes, sesiones de caja, pagos de oficina, movimientos, concesiones de soporte.        |
+| `supervisor`        | Solo sus rutas (`ruta_supervisores`).                              | Clientes, pagos, gastos y movimientos de sus rutas; abre sesiones de caja. Verifica pagos, aprueba gastos y cierra caja. |
+| `cobrador`          | Solo su ruta (`rutas.cobrador_id = auth.uid()`).                   | `INSERT` en clientes (sin cupo/bloqueo), novedades, pagos propios, gastos propios y movimientos `entrega_parcial`.       |
+| `bodeguero`         | Solo `rutas` y su membresía. Sin pagos, cajas ni saldos.           | Ninguna por ahora (inventario llega después).                                                                            |
+| SuperAdmin          | `organizaciones`. Datos de una organización solo con `soporte_ver` | Ninguna sobre datos de organizaciones (la concesión de soporte es solo lectura, máximo 7 días, revocable por el admin).  |
+| `anon`              | Nada (sin privilegios sobre el schema).                            | Nada.                                                                                                                    |
 
 Reglas transversales:
 

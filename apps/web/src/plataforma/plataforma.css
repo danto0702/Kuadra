@@ -139,3 +139,26 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Soporte (solo lectura) ---------- */
+.soporte__aviso {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+}
+.soporte__vistas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.soporte__rejilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.soporte__fila {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

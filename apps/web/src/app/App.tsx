@@ -25,6 +25,7 @@ import { SeccionRutas } from '../componentes/config/SeccionRutas';
 import { SeccionPersonas } from '../componentes/config/SeccionPersonas';
 import { SeccionPlantillas } from '../componentes/config/SeccionPlantillas';
 import { SeccionEmpresa } from '../componentes/config/SeccionEmpresa';
+import { SeccionSoporte } from '../componentes/config/SeccionSoporte';
 
 /** El panel de plataforma se descarga solo cuando alguien entra a /plataforma. */
 const Plataforma = lazy(() =>
@@ -68,6 +69,7 @@ export function App() {
           <Route path="personas" element={<SeccionPersonas />} />
           <Route path="plantillas" element={<SeccionPlantillas />} />
           <Route path="empresa" element={<SeccionEmpresa />} />
+          <Route path="soporte" element={<SeccionSoporte />} />
         </Route>
         {import.meta.env.DEV ? <Route path="disenio" element={<PaginaDisenio />} /> : null}
         <Route
