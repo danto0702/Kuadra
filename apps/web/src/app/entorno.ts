@@ -39,6 +39,18 @@ export function esDemo(): boolean {
       window.localStorage.setItem(CLAVE_WOMPI, q.get('wompi') ?? '');
       return true;
     }
+    // `?correo=1` es la entrada de los dueños: siempre a su cuenta real.
+    if (q.get('correo') === '1') {
+      desactivarDemo();
+      return false;
+    }
+    // Haber visto la demostración no debe impedir entrar al panel real.
+    if (
+      /^\/plataforma(\/|$)/.test(window.location.pathname) &&
+      window.localStorage.getItem(CLAVE_PLATAFORMA) !== '1'
+    ) {
+      return false;
+    }
     return window.localStorage.getItem(CLAVE_DEMO) === '1';
   } catch {
     return false;

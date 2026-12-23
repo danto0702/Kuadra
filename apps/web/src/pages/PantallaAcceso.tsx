@@ -49,7 +49,11 @@ export function PantallaAcceso() {
       if (conCorreo) await iniciarSesionCorreo(correo, contrasena);
       else await iniciarSesion(usuario, pin, true);
     } catch (err) {
-      setError(mensajeAcceso(err, conCorreo));
+      setError(
+        demo
+          ? `${mensajeAcceso(err, conCorreo)} Estás en la demostración: para entrar a tu cuenta, toca «Salir de la demostración».`
+          : mensajeAcceso(err, conCorreo),
+      );
       setPin('');
       setContrasena('');
     } finally {
