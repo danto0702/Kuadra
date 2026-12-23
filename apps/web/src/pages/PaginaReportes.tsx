@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { porcentajeBp, rangoPeriodo } from '@kuadra/dominio';
 import type { Periodo, Rango } from '@kuadra/dominio';
 import { useApp, useOrg } from '../app/contexto';
+import { ignorarBloqueo } from '../seguridad/cifradoLocal';
 import { esGestion } from '../app/destinos';
 import { Envejecimiento } from '../componentes/reportes/Envejecimiento';
 import { GraficaRecaudo } from '../componentes/reportes/GraficaRecaudo';
@@ -140,7 +141,7 @@ function Reportes() {
         }
         setCargando(false);
       }
-    })();
+    })().catch(ignorarBloqueo);
     // `periodo` acompaña al rango: dos periodos con las mismas fechas dan el mismo reporte.
   }, [api, db, orgId, perfilId, inicio, fin, rutaId, intento, periodo]);
 

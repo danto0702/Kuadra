@@ -31,3 +31,19 @@ export async function comprimirFoto(archivo: Blob): Promise<Blob | null> {
     return null;
   }
 }
+
+/** Contenido de una foto como bytes y tipo: así se guarda (cifrada) en la base local. */
+export async function leerFoto(foto: Blob): Promise<{ datos: Uint8Array; tipo: string }> {
+  // Una base vieja podría traer algo que no sea un Blob: se envuelve en lugar de fallar.
+  const b = foto instanceof Object ? foto : new Blob([foto]);
+  const contenido =
+    typeof b.arrayBuffer === 'function'
+      ? await b.arrayBuffer()
+      : await new Promise<ArrayBuffer>((resolve, reject) => {
+          const lector = new FileReader();
+          lector.onload = () => resolve(lector.result as ArrayBuffer);
+          lector.onerror = () => reject(lector.error);
+          lector.readAsArrayBuffer(b);
+        });
+  return { datos: new Uint8Array(contenido), tipo: b.type ?? '' };
+}

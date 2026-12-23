@@ -178,8 +178,7 @@ export interface GastoLocal {
   mensaje?: string;
   /** Supera el tope del día: necesita aprobación (lo confirma el servidor). */
   requiere_aprobacion?: boolean;
-  /** Foto del recibo (WebP ≤150 KB). La subida es la fase 2 (tabla `fotos`). */
-  foto?: Blob | null;
+  /** Foto del recibo (WebP ≤150 KB), si tiene: el archivo vive en `fotos` hasta subirse. */
   foto_recibo_path?: string | null;
   creado_ms: number;
 }
@@ -372,7 +371,9 @@ export interface FotoPendiente {
   path: string;
   /** Clave en la cola del registro al que pertenece: la foto sube después de él. */
   clave: string;
-  blob: Blob;
+  /** Contenido de la imagen (se guarda cifrado; un Blob no se puede cifrar de forma síncrona). */
+  datos: Uint8Array;
+  tipo: string;
   estado: 'pendiente' | 'rechazada';
   intentos: number;
   proximo_intento: number;

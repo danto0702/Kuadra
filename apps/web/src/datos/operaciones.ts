@@ -4,6 +4,7 @@ import type { ApiKuadra } from './api';
 import { dispositivoId } from './db';
 import type { KuadraDB } from './db';
 import { prepararCliente } from './busqueda';
+import { leerFoto } from './imagen';
 import { ARRANQUE_ID, relojSistema } from './reloj';
 import type { Reloj } from './reloj';
 import type {
@@ -133,8 +134,20 @@ export function rutaFoto(org: string, tipo: 'pagos' | 'gastos', id: string): str
 }
 
 /** Deja la foto en la cola de la fase 2: sube después de que su registro llegue al servidor. */
-async function encolarFoto(db: KuadraDB, path: string, clave: string, blob: Blob): Promise<void> {
-  await db.fotos.put({ path, clave, blob, estado: 'pendiente', intentos: 0, proximo_intento: 0 });
+async function encolarFoto(
+  db: KuadraDB,
+  path: string,
+  clave: string,
+  foto: Awaited<ReturnType<typeof leerFoto>>,
+): Promise<void> {
+  await db.fotos.put({
+    path,
+    clave,
+    ...foto,
+    estado: 'pendiente',
+    intentos: 0,
+    proximo_intento: 0,
+  });
 }
 
 /** Encola de forma idempotente: la misma clave `tabla:id` nunca se encola dos veces. */
@@ -247,6 +260,10 @@ export async function registrarCobro(
     if (abono > saldo) throw new ErrorNegocio('El monto supera lo que debe en ese crédito.');
   }
   const reloj = e.reloj ?? relojSistema;
+  // Las fotos se leen antes: esperar dentro de la transacción la cerraría.
+  const fotos = await Promise.all(
+    entrada.partes.map((p) => (p.metodo === 'digital' && p.foto ? leerFoto(p.foto) : null)),
+  );
   return e.db.transaction('rw', [e.db.pagos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
     const caja = exigirCajaAbierta(b.caja);
@@ -254,7 +271,7 @@ export async function registrarCobro(
     const pagos: PagoLocal[] = [];
     // Un comprobante, una foto: la lleva la primera parte digital y la comparten las demás.
     let conFoto = false;
-    for (const parte of entrada.partes) {
+    for (const [i, parte] of entrada.partes.entries()) {
       const digital = parte.metodo === 'digital';
       const pago: PagoLocal = {
         id: b.nuevoId(),
@@ -282,7 +299,7 @@ export async function registrarCobro(
         mono_ms: typeof performance !== 'undefined' ? performance.now() : undefined,
         arranque_id: ARRANQUE_ID,
       };
-      const foto = digital && !conFoto ? (parte.foto ?? null) : null;
+      const foto = conFoto ? null : (fotos[i] ?? null);
       if (foto) conFoto = true;
       if (foto) pago.comprobante_path = rutaFoto(pago.org_id, 'pagos', pago.id);
       await e.db.pagos.add(pago);
@@ -384,6 +401,7 @@ export async function registrarGasto(
     throw new ErrorNegocio('El monto debe ser mayor que cero.');
   }
   if (!entrada.categoria) throw new ErrorNegocio('Elige la categoría del gasto.');
+  const foto = entrada.foto ? await leerFoto(entrada.foto) : null;
   return e.db.transaction('rw', [e.db.gastos, e.db.outbox, e.db.meta, e.db.fotos], async () => {
     const b = await leerBase(e);
     const caja = exigirCajaAbierta(b.caja);
@@ -407,15 +425,12 @@ export async function registrarGasto(
       lat: entrada.ubicacion?.lat ?? null,
       lng: entrada.ubicacion?.lng ?? null,
       estado: 'pendiente',
-      foto: entrada.foto ?? null,
       creado_ms: b.ahora,
     };
     if (sobreTope) gasto.requiere_aprobacion = true;
-    if (gasto.foto) gasto.foto_recibo_path = rutaFoto(gasto.org_id, 'gastos', gasto.id);
+    if (foto) gasto.foto_recibo_path = rutaFoto(gasto.org_id, 'gastos', gasto.id);
     await e.db.gastos.add(gasto);
-    if (gasto.foto) {
-      await encolarFoto(e.db, gasto.foto_recibo_path!, `gastos:${gasto.id}`, gasto.foto);
-    }
+    if (foto) await encolarFoto(e.db, gasto.foto_recibo_path!, `gastos:${gasto.id}`, foto);
     await encolar(e.db, 'gastos', elegir(gasto, CAMPOS_GASTO), b.ahora);
     return gasto;
   });

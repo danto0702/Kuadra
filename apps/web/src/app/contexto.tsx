@@ -8,6 +8,8 @@ import {
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { liveQuery } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ErrorApi } from '../datos/api';
 import { PIN_DEMO, USUARIO_DEMO } from '../datos/demo';
@@ -165,6 +167,8 @@ export function ProveedorApp({
 
   const borrarYVolver = useCallback(
     async (mensaje: string | null) => {
+      // Primero se desmonta lo que lee datos; luego se suelta la llave y se borra.
+      flushSync(() => setFase('iniciando'));
       await acceso.borrarTodo();
       setContexto(null);
       setPerfil(null);
@@ -182,6 +186,22 @@ export function ProveedorApp({
       );
     };
   }, [borrarYVolver]);
+
+  // Otra pestaña cerró o cambió la sesión: esta suelta la suya y arranca con lo que haya guardado.
+  useEffect(() => {
+    const revisar = async () => {
+      if (await acceso.sigueVigente()) return;
+      flushSync(() => setFase('iniciando'));
+      acceso.olvidar();
+      setContexto(null);
+      setOpciones([]);
+      const reg = await acceso.registro();
+      setPerfil(reg ? { id: reg.perfil_id, usuario: reg.usuario, nombre: reg.nombre } : null);
+      setFase(reg ? 'bloqueada' : 'acceso');
+    };
+    const sub = liveQuery(() => db.sesion.get('actual')).subscribe(() => void revisar());
+    return () => sub.unsubscribe();
+  }, [db, acceso]);
 
   /** Lo que diga el servidor sobre el plan de la empresa en uso queda en el teléfono. */
   const anotarPlan = useCallback(
@@ -245,7 +265,8 @@ export function ProveedorApp({
       });
       await reemplazarEstado(db, datos);
       setContexto(nuevo);
-      setFase('lista');
+      // Si la app se bloqueó mientras descargaba, se queda bloqueada.
+      setFase((f) => (f === 'bloqueada' ? f : 'lista'));
     },
     [acceso, api, db],
   );
@@ -283,7 +304,7 @@ export function ProveedorApp({
         await guardarSuscripcion(db, org.org_id, org.suscripcion);
       });
       setContexto(nuevo);
-      setFase('lista');
+      setFase((f) => (f === 'bloqueada' ? f : 'lista'));
     },
     [acceso, db],
   );
@@ -312,6 +333,7 @@ export function ProveedorApp({
     async (reg: { perfil_id: string; usuario: string; nombre: string }) => {
       setPerfil({ id: reg.perfil_id, usuario: reg.usuario, nombre: reg.nombre });
       const guardado = await db.leerMeta<ContextoActivo>('contexto');
+      if (!acceso.desbloqueada) return;
       if (guardado && guardado.perfil_id === reg.perfil_id) {
         setContexto(guardado);
         setFase('lista');
@@ -331,7 +353,7 @@ export function ProveedorApp({
         // La pantalla de selección muestra el aviso y permite reintentar.
       }
     },
-    [db, cargarOpciones, elegir, entrarSinRuta, refrescarContexto],
+    [acceso, db, cargarOpciones, elegir, entrarSinRuta, refrescarContexto],
   );
 
   // Arranque: ¿hay una sesión guardada en este teléfono?
@@ -430,9 +452,13 @@ export function ProveedorApp({
   }, [acceso, entrarAlContexto]);
 
   const bloquear = useCallback(() => {
-    acceso.bloquear();
     setFase((f) => (f === 'lista' || f === 'elegir' ? 'bloqueada' : f));
-  }, [acceso]);
+  }, []);
+
+  // La llave se suelta cuando la interfaz con datos ya se desmontó (sus consultas, canceladas).
+  useEffect(() => {
+    if (fase === 'bloqueada') acceso.bloquear();
+  }, [fase, acceso]);
 
   const cerrarYBorrar = useCallback(async () => {
     desactivarDemo();
@@ -447,7 +473,7 @@ export function ProveedorApp({
         'Tienes registros sin enviar. Conéctate para sincronizarlos antes de cambiar de ruta.',
       );
     }
-    setFase('elegir');
+    setFase((f) => (f === 'lista' ? 'elegir' : f));
     await cargarOpciones().catch(() => undefined);
   }, [db, cargarOpciones]);
 

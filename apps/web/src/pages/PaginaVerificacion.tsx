@@ -97,6 +97,11 @@ function Bandeja({ orgId }: { orgId: string }) {
   // Evita que una pulsación repetida decida dos veces el mismo pago antes de repintar.
   const decididos = useRef(new Set<string>());
   const enCola = new Set((decisiones ?? []).map((d) => d.pago_id));
+  // Recién deshechos: la consulta viva tarda en enterarse y no deben perder su lugar mientras.
+  const deshechos = useRef(new Set<string>());
+  deshechos.current.forEach((id) => {
+    if (!enCola.delete(id)) deshechos.current.delete(id);
+  });
   // Ya está en la cola (y fuera de la lista): se libera el seguro por si vuelve tras un error.
   enCola.forEach((id) => decididos.current.delete(id));
   const visibles = (items ?? []).filter(
@@ -166,6 +171,7 @@ function Bandeja({ orgId }: { orgId: string }) {
     if (soloLectura || !actual || decididos.current.has(actual.pago.id)) return;
     const id = actual.pago.id;
     decididos.current.add(id);
+    deshechos.current.delete(id);
     setRechazando(false);
     const proximo = visibles[indice + 1] ?? visibles[indice - 1];
     await cola.agregar({
@@ -183,6 +189,7 @@ function Bandeja({ orgId }: { orgId: string }) {
     const d = await cola.deshacer(pagoId);
     if (!d) return;
     decididos.current.delete(d.pago_id);
+    deshechos.current.add(d.pago_id);
     setActualId(d.pago_id);
   }
 

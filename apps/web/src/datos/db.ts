@@ -1,5 +1,7 @@
 import Dexie from 'dexie';
 import type { Table } from 'dexie';
+import { cifrarBasePrevia, middlewareCifrado, POR_CIFRAR } from '../seguridad/cifradoLocal';
+import type { CacheFilas } from '../seguridad/cifradoLocal';
 import type {
   ClienteLocal,
   DecisionPendiente,
@@ -36,8 +38,17 @@ export class KuadraDB extends Dexie {
   decisiones!: Table<DecisionPendiente, string>;
   movimientos!: Table<MovimientoLocal, string>;
 
+  /** Llave del cifrado local; solo en memoria y solo mientras la app está desbloqueada. */
+  private llave: Uint8Array | null = null;
+
+  private readonly filasDescifradas: CacheFilas;
+
   constructor(nombre: string) {
-    super(nombre);
+    // La caché de Dexie queda por debajo del cifrado (nivel 0 contra 10): solo guarda filas
+    // cifradas. `immutable` evita copiarlas; quien lee recibe siempre objetos propios.
+    super(nombre, { cache: 'immutable' });
+    this.filasDescifradas = new Map();
+    this.use(middlewareCifrado(() => this.llave, this.filasDescifradas));
     this.version(1).stores({
       clientes: 'id, ruta_id, nombre_n, apodo_n, documento_n',
       creditos: 'id, cliente_id',
@@ -83,6 +94,41 @@ export class KuadraDB extends Dexie {
             });
         }
       });
+    // Cifrado local: fuera los índices con datos personales o sin uso. Lo que ya estaba en claro
+    // se cifra en el primer desbloqueo (`cifrarPendientes`).
+    this.version(4)
+      .stores({ clientes: 'id, ruta_id', cuotas: 'id, credito_id' })
+      .upgrade(async (tx) => {
+        await tx.table('meta').put({ clave: POR_CIFRAR, valor: true });
+      });
+  }
+
+  get bloqueada(): boolean {
+    return this.llave === null;
+  }
+
+  /** Toma posesión de `llave`: al cerrar el cifrado la sobrescribe con ceros. */
+  abrirCifrado(llave: Uint8Array): void {
+    if (this.llave !== llave) this.olvidarLlave();
+    this.llave = llave;
+  }
+
+  cerrarCifrado(): void {
+    this.olvidarLlave();
+  }
+
+  private olvidarLlave(): void {
+    this.filasDescifradas.forEach((filas) => filas.clear());
+    const llave = this.llave;
+    this.llave = null;
+    llave?.fill(0);
+  }
+
+  /** Cifra lo que una versión anterior haya dejado en claro (una sola vez). */
+  async cifrarPendientes(): Promise<void> {
+    // `count` no descifra la marca.
+    if ((await this.meta.where('clave').equals(POR_CIFRAR).count()) === 0) return;
+    await cifrarBasePrevia(this.backendDB(), () => this.llave);
   }
 
   async leerMeta<T>(clave: string): Promise<T | undefined> {

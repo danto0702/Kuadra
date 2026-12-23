@@ -22,6 +22,8 @@ describe('actualización de la base local a la etapa 5', () => {
     vieja.close();
 
     const db = new KuadraDB(nombre);
+    db.abrirCifrado(new Uint8Array(32).fill(7));
+    await db.cifrarPendientes();
     expect(await db.fotos.toArray()).toMatchObject([
       { path: 'o1/gastos/g1.webp', clave: 'gastos:g1', estado: 'pendiente' },
     ]);

@@ -5,13 +5,14 @@ import { App } from '../app/App';
 import { ProveedorApp } from '../app/contexto';
 import { ApiSimulada } from '../datos/apiSimulada';
 import type { OpcionesSimulada } from '../datos/apiSimulada';
-import { dbNueva } from '../datos/pruebas';
+import type { KuadraDB } from '../datos/db';
+import { dbSinLlave } from '../datos/pruebas';
 
 export function montarApp(
   ruta = '/',
-  opciones: { api?: OpcionesSimulada; inactividadMs?: number } = {},
+  opciones: { api?: OpcionesSimulada; inactividadMs?: number; db?: KuadraDB } = {},
 ) {
-  const db = dbNueva();
+  const db = opciones.db ?? dbSinLlave();
   const api = new ApiSimulada({ clientes: 12, ...opciones.api });
   const vista = render(
     <ProveedorApp entorno={{ db, api, demo: true }} inactividadMs={opciones.inactividadMs}>

@@ -228,6 +228,46 @@ try {
   assert.doesNotMatch(cobrado, /\$ 0 de/);
   ok('recarga sin conexión: desbloqueo con PIN, 9 pendientes y cobros conservados');
 
+  // ------------------------------------------- base local cifrada
+  // El último cobro fue a este cliente (la novedad se registró en su ficha).
+  const nombreCobrado = await pagina.locator('ul.ruta h2 a').first().innerText();
+  const cobradoAntes = await pagina.getByText(/Cobrado hoy/).innerText();
+  await irA(pagina, 'Más');
+  await pagina.getByRole('button', { name: 'Bloquear ahora' }).click();
+  await pagina.getByRole('heading', { name: /Hola/ }).waitFor();
+  const guardado = await pagina.evaluate(async () => {
+    const pedir = (r) =>
+      new Promise((res, rej) => {
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    const idb = await pedir(indexedDB.open('kuadra-demo'));
+    const texto = (v) => {
+      if (ArrayBuffer.isView(v)) return new TextDecoder().decode(v);
+      if (v && typeof v === 'object') return Object.values(v).map(texto).join('|');
+      return String(v);
+    };
+    let todo = '';
+    let filas = 0;
+    for (const tabla of idb.objectStoreNames) {
+      const datos = await pedir(idb.transaction(tabla).objectStore(tabla).getAll());
+      filas += datos.length;
+      todo += texto(datos);
+    }
+    idb.close();
+    return { todo, filas };
+  });
+  assert.ok(guardado.filas > 100, `filas guardadas: ${guardado.filas}`);
+  for (const nombre of [nombreCobrado, 'Cliente Prueba E2E']) {
+    assert.ok(!guardado.todo.includes(nombre), `"${nombre}" quedó en claro en IndexedDB`);
+  }
+  await tecleaPin(pagina, '123456');
+  await irA(pagina, 'Ruta');
+  await pagina.locator('ul.ruta > li').first().waitFor();
+  assert.equal(await pendientes(pagina), 9);
+  assert.equal(await pagina.getByText(/Cobrado hoy/).innerText(), cobradoAntes);
+  ok('bloqueada, IndexedDB no contiene nombres de clientes; al desbloquear los cobros siguen ahí');
+
   // ------------------------------------------- volver la señal
   await contexto.setOffline(false);
   await pagina.getByText('Todo enviado').first().waitFor({ timeout: 20000 });

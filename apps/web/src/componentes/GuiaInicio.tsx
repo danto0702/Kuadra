@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router';
 import { useApp } from '../app/contexto';
+import { ignorarBloqueo } from '../seguridad/cifradoLocal';
 import { useEnLinea } from '../app/useEnLinea';
 import type { EstadoInicio } from '../datos/admin';
 import { Boton, Icono, Tarjeta } from '../ui';
@@ -59,7 +60,7 @@ export function GuiaInicio({ compacta = false }: { compacta?: boolean } = {}) {
       } catch {
         // Sin respuesta del servidor se deja lo último conocido.
       }
-    })();
+    })().catch(ignorarBloqueo);
     return () => {
       vivo = false;
     };

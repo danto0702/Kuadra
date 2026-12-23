@@ -1,6 +1,7 @@
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import type { KuadraDB } from './db';
+import { ignorarBloqueo } from '../seguridad/cifradoLocal';
 import { relojSistema } from './reloj';
 import type { Reloj } from './reloj';
 import { colaPausada, esSuscripcionVencida, pausarCola } from './suscripcion';
@@ -46,6 +47,8 @@ export class ColaDecisiones {
   ultimoError: string | null = null;
   private readonly enviando = new Set<string>();
   private readonly canceladas = new Set<string>();
+  /** Envíos sin respuesta: el servidor pudo aplicarlos aunque no se haya alcanzado a anotar. */
+  private readonly inciertas = new Set<string>();
   private readonly oyentes = new Set<() => void>();
   private readonly reloj: Reloj;
   private enVuelo: Promise<void> | null = null;
@@ -94,7 +97,9 @@ export class ColaDecisiones {
     const todas = await this.op.db.decisiones.orderBy('orden').toArray();
     const d = pagoId ? todas.find((x) => x.pago_id === pagoId) : todas[todas.length - 1];
     // Con un intento fallido previo no se sabe si el servidor la aplicó: no se deshace.
-    if (!d || d.intentos > 0 || this.enviando.has(d.pago_id)) return null;
+    if (!d || d.intentos > 0 || this.inciertas.has(d.pago_id) || this.enviando.has(d.pago_id)) {
+      return null;
+    }
     this.canceladas.add(d.pago_id);
     await this.op.db.decisiones.delete(d.pago_id);
     return d;
@@ -103,9 +108,12 @@ export class ColaDecisiones {
   /** Envía, en orden, las decisiones cuyo plazo ya pasó. */
   procesar(): Promise<void> {
     if (!this.enVuelo) {
-      this.enVuelo = this.enviarVencidas().finally(() => {
-        this.enVuelo = null;
-      });
+      // Si la app se bloquea a mitad, la decisión queda guardada y se reenvía al desbloquear.
+      this.enVuelo = this.enviarVencidas()
+        .catch(ignorarBloqueo)
+        .finally(() => {
+          this.enVuelo = null;
+        });
     }
     return this.enVuelo;
   }
@@ -139,6 +147,7 @@ export class ColaDecisiones {
           }
           if (err.noAutorizado) await this.op.api.refrescarSesion().catch(() => null);
           if (err.transitorio || err.noAutorizado) {
+            this.inciertas.add(d.pago_id);
             const intentos = d.intentos + 1;
             await this.op.db.decisiones.update(d.pago_id, {
               intentos,

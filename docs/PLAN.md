@@ -25,7 +25,7 @@ Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas.
 4. **Dinero en enteros** (`bigint`, pesos). Redondeo de cuotas explícito y la diferencia se asigna a la última cuota.
 5. **Ventana de anulación** medida con hora del servidor al sincronizar + reloj monotónico local; un reloj alterado no amplía la ventana.
 6. **Anti-duplicados**: índice único por organización sobre (referencia normalizada, banco); además hash perceptual del comprobante como alerta.
-7. **Seguridad**: no se promete "extremo a extremo"; TLS 1.3 + cifrado en reposo + sesión local cifrada con llave derivada del PIN/biometría (la base local de la ruta aún no tiene cifrado propio: pendiente); borrado remoto de datos locales; `audit_logs` encadenado por hash; acceso de soporte del SuperAdmin por concesión temporal auditada.
+7. **Seguridad**: no se promete "extremo a extremo"; TLS 1.3 + cifrado en reposo + sesión local y base local de la ruta cifradas con llaves que solo se obtienen con el PIN o la biometría (límites en `docs/SEGURIDAD_LOCAL.md`); borrado remoto de datos locales; `audit_logs` encadenado por hash; acceso de soporte del SuperAdmin por concesión temporal auditada.
 8. **Habeas Data**: consentimiento del cliente final registrado en su ficha (fecha, canal, versión de política). "Lista negra" solo interna a la organización y con motivo.
 9. **MVP más pequeño**: mapa con orden manual + vecino más cercano + 2-opt en el cliente; trazado vial y geocercas pasan a Fase 2.
 10. **Añadidos**: traspaso de ruta entre cobradores, bloqueo de jornada por dispositivo, modo demostración con datos ficticios marcados.

@@ -6,7 +6,10 @@ import { App } from '../app/App';
 import { ProveedorApp } from '../app/contexto';
 import { irAWompi } from '../componentes/plan/irAWompi';
 import { ErrorApi } from '../datos/api';
+import { ApiSimulada } from '../datos/apiSimulada';
+import { dbSinLlave } from '../datos/pruebas';
 import { recordarIntento } from '../datos/regresoPago';
+import { ServicioAcceso } from '../seguridad/acceso';
 import { montarApp, montarConSesion, teclearPin } from '../test/montar';
 
 const BOTON = 'Pagar con tarjeta, PSE o Nequi por Wompi';
@@ -20,11 +23,11 @@ const conEstado = (estado: string) =>
 /** Vuelve de Wompi con la app cerrada: entra y queda en la misma dirección. */
 async function volverDeWompi(
   resultado: 'aprobado' | 'rechazado' | 'pendiente' | 'por_revisar',
-  preparar?: (m: ReturnType<typeof montarApp>) => void | Promise<void>,
+  preparar?: (m: ReturnType<typeof montarApp>) => void,
 ) {
   const m = montarApp(`/plan?pago=${REF}&id=demo-1`, { api: { wompi: 'activo' } });
   m.api.pagosEnLinea.sembrar(REF, resultado);
-  await preparar?.(m);
+  preparar?.(m);
   await userEvent.click(await screen.findByRole('button', { name: 'Entrar a la demostración' }));
   return m;
 }
@@ -151,15 +154,23 @@ describe('regreso desde Wompi', () => {
   });
 
   it('dice de qué empresa es cuando no es la que está en uso', async () => {
-    await volverDeWompi('aprobado', async ({ db, api }) => {
-      await recordarIntento(db, { referencia: REF, org_id: 'otra', org_nombre: 'Otra (ficticia)' });
-      const rpc = api.rpc.bind(api);
-      api.rpc = async (nombre, args) =>
-        nombre === 'estado_pago_en_linea' && args.p_org_id === 'otra'
-          ? { estado: 'aprobado', monto: 179_000 }
-          : rpc(nombre, args);
-      api.pagos.verificar = async () => ({ estado: 'aprobado' });
-    });
+    // Como en la vida real: el intento se anota con sesión abierta y al volver se pide el PIN.
+    const db = dbSinLlave();
+    const antes = new ServicioAcceso(db, new ApiSimulada());
+    await antes.iniciarSesion('demo', '123456');
+    await recordarIntento(db, { referencia: REF, org_id: 'otra', org_nombre: 'Otra (ficticia)' });
+    antes.bloquear();
+
+    const { api } = montarApp(`/plan?pago=${REF}&id=demo-1`, { db, api: { wompi: 'activo' } });
+    api.pagosEnLinea.sembrar(REF, 'aprobado');
+    const rpc = api.rpc.bind(api);
+    api.rpc = async (nombre, args) =>
+      nombre === 'estado_pago_en_linea' && args.p_org_id === 'otra'
+        ? { estado: 'aprobado', monto: 179_000 }
+        : rpc(nombre, args);
+    api.pagos.verificar = async () => ({ estado: 'aprobado' });
+    await screen.findByRole('heading', { name: /Hola/ });
+    await teclearPin('123456');
     await conEstado('aprobado');
     expect(await regreso()).toHaveTextContent('Este pago es de Otra (ficticia)');
     expect(screen.getByRole('button', { name: 'Cambiar de empresa' })).toBeInTheDocument();

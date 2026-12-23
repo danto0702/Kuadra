@@ -7,6 +7,7 @@ import type { Tokens } from '../datos/tipos';
  *  - Una llave de datos (DEK) aleatoria cifra los tokens. La DEK se guarda envuelta (cifrada)
  *    por la KEK del PIN y, si el usuario lo activa, también por una llave derivada de WebAuthn PRF.
  *  - Verificar el PIN = intentar descifrar: con un PIN incorrecto AES-GCM falla la autenticación.
+ *  - De la DEK sale además (HKDF) la llave que cifra la base local (cifradoLocal.ts).
  */
 export const ITERACIONES_PBKDF2 = 310_000;
 
@@ -108,7 +109,26 @@ export interface Boveda {
   registro: RegistroBoveda;
   /** Llave de datos en memoria mientras la app está desbloqueada. */
   dek: CryptoKey;
+  /** Llave de la base local: la misma al abrir con PIN o con biometría. */
+  llaveLocal: Uint8Array;
   tokens: Tokens;
+}
+
+/** Deriva la llave de la base local y borra los bytes de la DEK, que ya no se necesitan. */
+async function derivarLlaveLocal(dekRaw: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+  const base = await crypto.subtle.importKey('raw', dekRaw, 'HKDF', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new Uint8Array(0),
+      info: codificador.encode('kuadra-base-local'),
+    },
+    base,
+    256,
+  );
+  dekRaw.fill(0);
+  return new Uint8Array(bits);
 }
 
 export interface PerfilBoveda {
@@ -146,7 +166,7 @@ export async function crearBoveda(
     inicio: ahoraIso,
     intentos_fallidos: 0,
   };
-  return { registro, dek, tokens };
+  return { registro, dek, llaveLocal: await derivarLlaveLocal(dekRaw), tokens };
 }
 
 async function leerTokens(registro: RegistroBoveda, dek: CryptoKey): Promise<Tokens> {
@@ -160,7 +180,9 @@ export async function abrirBoveda(registro: RegistroBoveda, pin: string): Promis
     const kek = await derivarKek(pin, deB64(registro.sal), registro.iteraciones);
     const dekRaw = await descifrar(kek, registro.iv_dek, registro.dek_pin);
     const dek = await importarDek(dekRaw as Uint8Array<ArrayBuffer>);
-    return { registro, dek, tokens: await leerTokens(registro, dek) };
+    const tokens = await leerTokens(registro, dek);
+    const llaveLocal = await derivarLlaveLocal(dekRaw as Uint8Array<ArrayBuffer>);
+    return { registro, dek, llaveLocal, tokens };
   } catch {
     throw new ErrorPinIncorrecto();
   }
@@ -209,6 +231,7 @@ export async function envolverConPrf(
   }
   const llave = await llaveDesdePrf(prf);
   const env = await cifrar(llave, dekRaw as Uint8Array<ArrayBuffer>);
+  dekRaw.fill(0);
   return { ...registro, bio: { ...extra, iv: env.iv, dek: env.cifrado } };
 }
 
@@ -221,7 +244,9 @@ export async function abrirConPrf(
     const llave = await llaveDesdePrf(prf);
     const dekRaw = await descifrar(llave, registro.bio.iv, registro.bio.dek);
     const dek = await importarDek(dekRaw as Uint8Array<ArrayBuffer>);
-    return { registro, dek, tokens: await leerTokens(registro, dek) };
+    const tokens = await leerTokens(registro, dek);
+    const llaveLocal = await derivarLlaveLocal(dekRaw as Uint8Array<ArrayBuffer>);
+    return { registro, dek, llaveLocal, tokens };
   } catch {
     throw new ErrorPinIncorrecto();
   }

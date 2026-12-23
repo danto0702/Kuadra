@@ -25,7 +25,9 @@ describe('mi plan', () => {
     const aviso = await screen.findByTestId('aviso-plan');
     expect(aviso).toHaveTextContent('Solo lectura');
     expect(within(aviso).queryByRole('button', { name: 'Cerrar aviso' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Nuevo cliente' })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Nuevo cliente' })).toBeDisabled(),
+    );
   });
 });
 

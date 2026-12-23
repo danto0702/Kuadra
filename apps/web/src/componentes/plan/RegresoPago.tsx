@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApp } from '../../app/contexto';
+import { ignorarBloqueo } from '../../seguridad/cifradoLocal';
 import { ErrorApi } from '../../datos/api';
 import type { Ajustes } from '../../datos/plataforma';
 import { ID_TRANSACCION, REFERENCIA_EN_LINEA } from '../../datos/pagosEnLinea';
@@ -45,6 +46,8 @@ export function RegresoPago({
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [errorCambio, setErrorCambio] = useState<string | null>(null);
   const turno = useRef(0);
+  /** Referencia del aviso cerrado: una lectura en vuelo no debe revivirlo. */
+  const cerrada = useRef<string | null>(null);
   const orgActual = contexto?.org_id;
   const rol = contexto?.rol;
   const avisar = useRef({ onAprobado, onVista });
@@ -59,7 +62,9 @@ export function RegresoPago({
     void (async () => {
       if (referenciaUrl === null) {
         const guardado = await leerRegreso(db);
-        if (vivo && guardado) setRegreso((actual) => actual ?? guardado);
+        if (vivo && guardado && guardado.referencia !== cerrada.current) {
+          setRegreso((actual) => actual ?? guardado);
+        }
         return;
       }
       const nuevo = REFERENCIA_EN_LINEA.test(referenciaUrl)
@@ -69,7 +74,7 @@ export function RegresoPago({
       if (!vivo) return;
       if (nuevo) setRegreso(nuevo);
       setParametros({}, { replace: true });
-    })();
+    })().catch(ignorarBloqueo);
     return () => {
       vivo = false;
     };
@@ -126,6 +131,7 @@ export function RegresoPago({
 
   function cerrar() {
     turno.current += 1;
+    cerrada.current = regreso?.referencia ?? null;
     void olvidarRegreso(db);
     setRegreso(null);
     setResultado(null);

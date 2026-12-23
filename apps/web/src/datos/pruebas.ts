@@ -7,9 +7,16 @@ import type { Reloj } from './reloj';
 
 /** Ayudas SOLO para pruebas: base nueva, API simulada ya autenticada y ruta descargada. */
 let contador = 0;
-export function dbNueva(): KuadraDB {
+/** Base sin llave, como la de la app antes de entrar. */
+export function dbSinLlave(): KuadraDB {
   contador += 1;
   return new KuadraDB(`prueba-${contador}-${Math.random().toString(36).slice(2)}`);
+}
+
+export function dbNueva(): KuadraDB {
+  const db = dbSinLlave();
+  db.abrirCifrado(crypto.getRandomValues(new Uint8Array(32)));
+  return db;
 }
 
 export function relojManual(

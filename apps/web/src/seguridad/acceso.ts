@@ -40,6 +40,13 @@ export class ErrorPinConIntentos extends Error {
   }
 }
 
+export class ErrorSesionExistente extends Error {
+  constructor() {
+    super('Ya hay una sesión guardada en este teléfono. Recarga la página.');
+    this.name = 'ErrorSesionExistente';
+  }
+}
+
 export interface Aceptacion {
   terminos_en: string;
   mayor_de_18: boolean;
@@ -50,6 +57,8 @@ export class ServicioAcceso {
   private boveda: Boveda | null = null;
   private cola: Promise<void> = Promise.resolve();
   private cancelarOyente: (() => void) | null = null;
+  /** Sal de la sesión que abrió esta pestaña; sobrevive al bloqueo (ver `sigueVigente`). */
+  private sal: string | null = null;
   /** Tokens renovados mientras la app estaba bloqueada: se vuelven a cifrar al desbloquear. */
   private tokensVolatiles: Tokens | null = null;
 
@@ -102,11 +111,22 @@ export class ServicioAcceso {
       },
       new Date(this.reloj.ahora()).toISOString(),
     );
-    await this.db.transaction('rw', [this.db.sesion, this.db.meta], async () => {
-      await this.db.sesion.put(boveda.registro);
-      if (aceptacion) await this.db.guardarMeta('aceptacion', aceptacion);
-    });
+    this.db.abrirCifrado(boveda.llaveLocal);
+    try {
+      await this.db.transaction('rw', this.db.tables, async () => {
+        // Nunca sobre una sesión guardada (p. ej. otra pestaña): habría registros sin enviar.
+        if ((await this.db.sesion.count()) > 0) throw new ErrorSesionExistente();
+        // Restos cifrados con otra llave serían ilegibles.
+        await Promise.all(this.db.tables.map((t) => t.clear()));
+        await this.db.sesion.put(boveda.registro);
+        if (aceptacion) await this.db.guardarMeta('aceptacion', aceptacion);
+      });
+    } catch (err) {
+      this.db.cerrarCifrado();
+      throw err;
+    }
     this.boveda = boveda;
+    this.sal = boveda.registro.sal;
     this.escucharTokens();
     return boveda.registro;
   }
@@ -136,9 +156,17 @@ export class ServicioAcceso {
   }
 
   private async activar(boveda: Boveda): Promise<void> {
+    this.db.abrirCifrado(boveda.llaveLocal);
+    try {
+      await this.db.cifrarPendientes();
+    } catch (err) {
+      this.db.cerrarCifrado();
+      throw err;
+    }
     const renovados = this.tokensVolatiles;
     this.tokensVolatiles = null;
     this.boveda = boveda;
+    this.sal = boveda.registro.sal;
     if (renovados) {
       boveda.tokens = renovados;
       this.escucharTokens();
@@ -175,19 +203,36 @@ export class ServicioAcceso {
     return this.cola;
   }
 
-  /** Bloqueo: olvida las llaves en memoria. Los datos locales siguen en el teléfono. */
+  /** Bloqueo: olvida las llaves en memoria. Los datos locales siguen cifrados en el teléfono. */
   bloquear(): void {
+    this.boveda?.llaveLocal.fill(0);
+    this.db.cerrarCifrado();
     // El oyente sigue activo: si el cliente renueva los tokens estando bloqueado, no se pierden.
     this.boveda = null;
   }
 
   /** Borra TODO lo local: datos, sesión cifrada, aceptaciones y preferencias. */
   async borrarTodo(): Promise<void> {
+    this.olvidar();
+    await this.db.borrarTodo();
+  }
+
+  /** Suelta llaves, tokens y oyente de la sesión de esta pestaña, sin tocar la base. */
+  olvidar(): void {
     this.cancelarOyente?.();
     this.cancelarOyente = null;
     this.tokensVolatiles = null;
+    this.sal = null;
     this.bloquear();
-    await this.db.borrarTodo();
+  }
+
+  /**
+   * Falso si otra pestaña borró o reemplazó la sesión que abrió esta: su llave ya no sirve y sus
+   * tokens son de otra persona.
+   */
+  async sigueVigente(): Promise<boolean> {
+    const registro = await this.registro();
+    return this.sal === null || registro?.sal === this.sal;
   }
 
   /** Cierra la sesión en el servidor (si hay red) sin tocar lo local. */
@@ -232,12 +277,13 @@ export class ServicioAcceso {
     if (!registro?.bio) return null;
     const prf = await leerPrf(registro.bio.id_credencial, registro.bio.sal_prf);
     if (!prf) return null;
+    let boveda: Boveda;
     try {
-      const boveda = await abrirConPrf(registro, prf);
-      await this.activar(boveda);
-      return boveda.registro;
+      boveda = await abrirConPrf(registro, prf);
     } catch {
       return null;
     }
+    await this.activar(boveda);
+    return boveda.registro;
   }
 }

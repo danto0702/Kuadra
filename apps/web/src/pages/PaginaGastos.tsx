@@ -157,7 +157,7 @@ export function PaginaGastos() {
                 <span>
                   {NOMBRE_CATEGORIA.get(g.categoria) ?? g.categoria}
                   {g.nota ? ` — ${g.nota}` : ''}
-                  {g.foto ? ' · con foto' : ''}
+                  {g.foto_recibo_path ? ' · con foto' : ''}
                 </span>
                 <span className="cifra">{pesosTxt(g.monto)}</span>
                 <span className="ficha__estado">

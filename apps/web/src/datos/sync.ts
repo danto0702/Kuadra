@@ -1,6 +1,7 @@
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import { prepararCliente } from './busqueda';
+import { ErrorBaseBloqueada, ignorarBloqueo } from '../seguridad/cifradoLocal';
 import type { KuadraDB } from './db';
 import { relojSistema } from './reloj';
 import type { Reloj } from './reloj';
@@ -155,7 +156,10 @@ export class Sincronizador {
       // Fase 2: las fotos van después de los datos y no afectan el resultado de la fase 1.
       await this.fase2Imagenes(opc.forzar ?? false);
     } catch (err) {
-      if (err instanceof ErrorApi && err.noAutorizado) {
+      if (err instanceof ErrorBaseBloqueada) {
+        // Se bloqueó a mitad: nada se marca ni se pierde; sigue al desbloquear.
+        this.poner('inactivo');
+      } else if (err instanceof ErrorApi && err.noAutorizado) {
         this.invalidar(r);
       } else {
         this.poner(err instanceof ErrorApi && err.estado === 0 ? 'sin_conexion' : 'error');
@@ -344,12 +348,16 @@ export class Sincronizador {
   private async fase2Imagenes(forzar: boolean): Promise<void> {
     const fotos = await this.db.fotos.where('estado').equals('pendiente').toArray();
     for (const foto of fotos) {
+      if (this.db.bloqueada) return;
       if (!forzar && foto.proximo_intento > this.reloj.ahora()) continue;
       const registro = await this.db.outbox.where('clave').equals(foto.clave).first();
       if (registro?.estado === 'pendiente') continue; // primero el registro
       if (registro?.estado === 'rechazado') continue; // se borra al descartarlo
       try {
-        await this.api.subirArchivo(foto.path, foto.blob);
+        await this.api.subirArchivo(
+          foto.path,
+          new Blob([foto.datos as Uint8Array<ArrayBuffer>], { type: foto.tipo }),
+        );
         await this.db.fotos.delete(foto.path);
       } catch (err) {
         if (!(err instanceof ErrorApi)) throw err;
@@ -448,17 +456,21 @@ export class Sincronizador {
         this.db.outbox.where('estado').equals('pendiente').toArray(),
         this.db.fotos.where('estado').equals('pendiente').count(),
         this.planPendiente(),
-      ]).then(([registros, fotos, plan]) => {
-        // Solo lectura: aunque no haya nada en cola, así se entera de la reactivación.
-        if (plan) {
-          if (document.visibilityState === 'visible') void this.sincronizar({ descargar: true });
-          return;
-        }
-        if (registros.length + fotos > 0) void this.sincronizar();
-        // Un cambio del mapa que sigue en cola no apaga el sondeo de la oficina.
-        const soloMapa = fotos === 0 && registros.every((i) => esDeMapa(i.tabla));
-        if (soloMapa && document.visibilityState === 'visible') void this.revisarNovedades();
-      });
+      ])
+        .then(([registros, fotos, plan]) => {
+          // Solo lectura: aunque no haya nada en cola, así se entera de la reactivación.
+          if (plan) {
+            if (document.visibilityState === 'visible') void this.sincronizar({ descargar: true });
+            return;
+          }
+          if (registros.length + fotos > 0) void this.sincronizar();
+          // Un cambio del mapa que sigue en cola no apaga el sondeo de la oficina.
+          const soloMapa = fotos === 0 && registros.every((i) => esDeMapa(i.tabla));
+          if (soloMapa && document.visibilityState === 'visible') {
+            void this.revisarNovedades().catch(ignorarBloqueo);
+          }
+        })
+        .catch(ignorarBloqueo);
     }, intervaloMs);
     return () => {
       window.removeEventListener('online', alConectar);
