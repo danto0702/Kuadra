@@ -103,6 +103,7 @@ function Entrada({ onDentro }: { onDentro(): void }) {
   const [contrasena, setContrasena] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [entrando, setEntrando] = useState(false);
+  const [visible, setVisible] = useState(false);
 
   async function entrar(e: FormEvent) {
     e.preventDefault();
@@ -121,10 +122,15 @@ function Entrada({ onDentro }: { onDentro(): void }) {
       await api.plataforma.salir();
       setError('Esta cuenta no tiene acceso al panel de plataforma.');
     } catch (err) {
+      const codigo = err instanceof ErrorApi ? err.codigo : null;
       setError(
-        err instanceof ErrorApi && err.codigo === 'credenciales'
-          ? 'Correo o contraseña incorrectos.'
-          : mensajePanel(err),
+        codigo === 'credenciales'
+          ? 'Correo o contraseña incorrectos. Es la misma contraseña de tu cuenta de PascalIA.'
+          : codigo === 'intentos'
+            ? 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'
+            : codigo === 'no_disponible'
+              ? 'No pudimos comprobar tu contraseña. Vuelve a intentarlo en un momento.'
+              : mensajePanel(err),
       );
     }
     setEntrando(false);
@@ -150,11 +156,14 @@ function Entrada({ onDentro }: { onDentro(): void }) {
           />
           <CampoTexto
             etiqueta="Contraseña"
-            type="password"
+            type={visible ? 'text' : 'password'}
             autoComplete="current-password"
             value={contrasena}
             onChange={(e) => setContrasena(e.target.value)}
           />
+          <Boton variante="fantasma" onClick={() => setVisible((v) => !v)}>
+            {visible ? 'Ocultar contraseña' : 'Ver contraseña'}
+          </Boton>
           <AvisoError texto={error} />
           <Boton type="submit" cargando={entrando} disabled={!enLinea}>
             Entrar al panel

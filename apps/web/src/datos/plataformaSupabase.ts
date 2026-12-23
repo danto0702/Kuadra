@@ -36,7 +36,9 @@ export class PlataformaSupabase implements ApiPlataforma {
     if (!error) return;
     const estado = (error as { status?: number }).status ?? 0;
     if (estado === 0) throw new ErrorApi(0, 'Sin conexión');
-    throw new ErrorApi(estado === 400 ? 401 : estado, 'credenciales', 'credenciales');
+    // Solo un 400 dice algo de la contraseña; lo demás (límite de intentos, caída) se avisa aparte.
+    if (estado === 400) throw new ErrorApi(401, 'credenciales', 'credenciales');
+    throw new ErrorApi(estado, 'no_disponible', estado === 429 ? 'intentos' : 'no_disponible');
   }
 
   async esAdmin(): Promise<boolean> {
