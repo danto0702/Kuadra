@@ -595,6 +595,9 @@ export class ApiSimulada implements ApiKuadra {
         estado_verificacion: 'por_verificar',
         grupo_pago_id: idDet('0000f002', 1),
         sesion_caja_id: ID_SESION_CAJA,
+        ...(this.jornada
+          ? { client_created_at: new Date(this.reloj.ahora() - 100 * 60_000).toISOString() }
+          : {}),
         synced_at: new Date(this.reloj.ahora() - 60_000).toISOString(),
       });
     }

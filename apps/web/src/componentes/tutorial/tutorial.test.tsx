@@ -9,8 +9,8 @@ beforeEach(() => localStorage.clear());
 
 /** App real (no demostración) con la API simulada: entra con usuario y PIN. */
 async function ingresar(rol: Rol, opciones: Parameters<typeof montarApp>[1] = {}) {
-  localStorage.setItem('kuadra.perfil', 'cobrador');
   const m = montarApp('/', { demo: false, ...opciones, api: { rol, ...opciones.api } });
+  await userEvent.click(await screen.findByRole('button', { name: /^Cobrador/ }));
   await userEvent.type(await screen.findByLabelText('Usuario'), 'demo');
   await teclearPin('123456');
   await userEvent.click(screen.getByRole('checkbox', { name: /Acepto los/ }));

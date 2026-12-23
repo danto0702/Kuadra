@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useApp } from '../app/contexto';
-import { guardarPerfil, leerPerfil, olvidarPerfil } from '../app/perfiles';
 import type { PerfilElegible } from '../app/perfiles';
 import { PantallaAcceso } from './PantallaAcceso';
 import { PantallaBienvenida } from './PantallaBienvenida';
 import { PantallaDemo } from './PantallaDemo';
 
 /** Sin sesión local: primero el selector de perfil; después, la entrada de ese perfil. */
-export function PantallaEntrada() {
+export function PantallaEntrada({ inicial = null }: { inicial?: PerfilElegible | null }) {
   const { demo, cambiarPerfilDemo } = useApp();
   const { search } = useLocation();
   const navegar = useNavigate();
@@ -16,9 +15,7 @@ export function PantallaEntrada() {
   const porCorreo = new URLSearchParams(search).get('correo') === '1';
   const [perfil, setPerfil] = useState<PerfilElegible | null>(() => {
     if (demo) return null;
-    if (!porCorreo) return leerPerfil();
-    guardarPerfil('admin');
-    return 'admin';
+    return porCorreo ? 'admin' : inicial;
   });
 
   // Al cambiar de pantalla, el foco va al contenido nuevo.
@@ -36,7 +33,6 @@ export function PantallaEntrada() {
     return (
       <PantallaBienvenida
         onElegir={(p) => {
-          guardarPerfil(p);
           setPerfil(p);
         }}
       />
@@ -47,7 +43,6 @@ export function PantallaEntrada() {
       key={perfil}
       perfil={perfil}
       onCambiarPerfil={() => {
-        olvidarPerfil();
         setPerfil(null);
         if (porCorreo) void navegar('/', { replace: true });
       }}

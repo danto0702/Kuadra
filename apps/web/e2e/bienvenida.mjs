@@ -23,6 +23,14 @@ const ORG = {
   config: {},
   rutas: [],
 };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+// Con forma de JWT: al desbloquear, la librería de Supabase lo lee de verdad.
+const TOKEN = [
+  b64({ alg: 'HS256', typ: 'JWT' }),
+  b64({ sub: PERFIL.id, exp: 4102444800 }),
+  b64('firma'),
+].join('.');
+const USUARIO = { id: PERFIL.id, aud: 'authenticated', email: 'ana@ejemplo.test' };
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': '*',
@@ -47,13 +55,14 @@ async function nuevo(navegador, medida) {
     pedidos.push(clave);
     const respuestas = {
       token: {
-        access_token: 'a.b.c',
+        access_token: TOKEN,
         refresh_token: 'r',
         token_type: 'bearer',
         expires_in: 3600,
         expires_at: 4102444800,
-        user: { id: PERFIL.id, aud: 'authenticated', email: 'ana@ejemplo.test' },
+        user: USUARIO,
       },
+      user: USUARIO,
       perfiles: [PERFIL],
       mis_contextos: [ORG],
     };
@@ -139,8 +148,6 @@ export async function e2eBienvenida(navegador, ok, sinDesbordamiento) {
     await pagina.getByRole('button', { name: /^Cobrador/ }).click();
     await pagina.getByRole('heading', { name: 'Entra a tu ruta' }).waitFor();
     await sinDesbordamiento(pagina, `acceso cobrador ${nombre}`);
-    await pagina.reload();
-    await pagina.getByRole('heading', { name: 'Entra a tu ruta' }).waitFor();
     if (nombre === 'movil') await captura(pagina, 'acceso-cobrador-movil');
     await pagina.getByRole('button', { name: 'Cambiar perfil' }).click();
     await pagina.getByRole('button', { name: /^Dueño o administrador/ }).click();
@@ -172,6 +179,19 @@ export async function e2eBienvenida(navegador, ok, sinDesbordamiento) {
     assert.equal(new URL(pagina.url()).pathname, '/configuracion/rutas');
     const marcas = await pagina.evaluate(() => localStorage.getItem('kuadra.tutorial'));
     assert.deepEqual(JSON.parse(marcas), [`${PERFIL.id}:admin`]);
+    // Al volver a la dirección principal con la cuenta abierta: selector y «Continuar».
+    await pagina.goto(`${URL_BASE}/`);
+    await pagina.getByRole('heading', { name: '¿Cómo vas a usar Kuadra?' }).waitFor();
+    await sinDesbordamiento(pagina, `portada con cuenta ${nombre}`);
+    await captura(pagina, `cuenta-${nombre}`);
+    await pagina.getByRole('button', { name: /^Supervisor/ }).click();
+    await pagina.getByRole('dialog').waitFor();
+    await sinDesbordamiento(pagina, `otra cuenta ${nombre}`);
+    await captura(pagina, `otra-cuenta-${nombre}`, false);
+    await pagina.getByRole('button', { name: 'Continuar con mi PIN' }).click();
+    await pagina.getByRole('heading', { name: 'Hola, Ana Ejemplo' }).waitFor();
+    await tecleaPin(pagina, '246810');
+    await pagina.getByRole('navigation', { name: 'Principal' }).waitFor({ timeout: 15000 });
     assert.deepEqual(errores, []);
     await contexto.close();
     ok(`bienvenida y tutorial ${nombre}: selector, acceso, 8 pasos sin tapar, primera ruta`);
@@ -245,8 +265,9 @@ export async function e2eDemo(navegador, ok, sinDesbordamiento) {
     }
     // Un cobro en efectivo como cobrador aparece luego en los cobros del dueño.
     await seccion('Cobros').click();
-    const filas = pagina.getByText('Enviado', { exact: false });
-    await filas.first().waitFor();
+    const filas = pagina.getByText(/Enviado/);
+    // La jornada empezada trae al menos 8 cobros: se espera a que estén todos.
+    await filas.nth(7).waitFor();
     const antes = await filas.count();
     await seccion('Ruta').click();
     await pagina
@@ -259,10 +280,7 @@ export async function e2eDemo(navegador, ok, sinDesbordamiento) {
     await pagina.keyboard.press('Escape');
     await pagina.getByRole('dialog').waitFor({ state: 'detached' });
     await seccion('Cobros').click();
-    await pagina.waitForFunction(
-      (n) => document.body.innerText.split('Enviado').length - 1 > n,
-      antes,
-    );
+    await pagina.getByText('Sin enviar', { exact: true }).waitFor();
     await cambiar();
     await elegir(/^Dueño/);
     await pagina.getByRole('button', { name: 'Saltar tutorial' }).click({ timeout: 15000 });

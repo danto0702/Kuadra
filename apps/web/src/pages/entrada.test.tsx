@@ -47,30 +47,29 @@ describe('bienvenida y selector de perfil', () => {
     [/^Dueño o administrador/, 'admin', 'Entra a tu empresa', 'Correo'],
     [/^Supervisor/, 'supervisor', 'Entra a tus rutas', 'Usuario'],
     [/^Cobrador/, 'cobrador', 'Entra a tu ruta', 'Usuario'],
-  ])('elegir %s abre su modo y se recuerda', async (nombre, clave, titulo, campo) => {
-    real();
-    await elegir(nombre);
-    expect(screen.getByRole('heading', { name: titulo })).toBeInTheDocument();
-    expect(screen.getByLabelText(campo)).toBeInTheDocument();
-    expect(localStorage.getItem('kuadra.perfil')).toBe(clave);
-    cleanup();
-    real();
-    expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: PREGUNTA })).not.toBeInTheDocument();
-  });
+  ])(
+    'elegir %s abre su modo, y al volver se elige de nuevo',
+    async (nombre, _clave, titulo, campo) => {
+      real();
+      await elegir(nombre);
+      expect(screen.getByRole('heading', { name: titulo })).toBeInTheDocument();
+      expect(screen.getByLabelText(campo)).toBeInTheDocument();
+      cleanup();
+      real();
+      expect(await screen.findByRole('heading', { name: PREGUNTA })).toBeInTheDocument();
+    },
+  );
 
-  it('Cambiar perfil borra la elección y vuelve a la bienvenida', async () => {
-    localStorage.setItem('kuadra.perfil', 'cobrador');
+  it('Cambiar perfil vuelve a la bienvenida', async () => {
     real();
+    await elegir(/^Cobrador/);
     await elegir(/Cambiar perfil/);
     expect(screen.getByRole('heading', { name: PREGUNTA })).toBeInTheDocument();
-    expect(localStorage.getItem('kuadra.perfil')).toBeNull();
   });
 
   it('?correo=1 equivale a elegir dueño, y se puede cambiar de perfil', async () => {
     real('/?correo=1');
     expect(await screen.findByLabelText('Correo')).toBeInTheDocument();
-    expect(localStorage.getItem('kuadra.perfil')).toBe('admin');
     await elegir(/Cambiar perfil/);
     expect(screen.getByRole('heading', { name: PREGUNTA })).toBeInTheDocument();
   });
@@ -82,9 +81,9 @@ describe('bienvenida y selector de perfil', () => {
     expect(screen.queryByRole('button', { name: /Cambiar perfil/ })).not.toBeInTheDocument();
   });
 
-  it('cerrar y borrar conserva el perfil elegido y la marca del tutorial', async () => {
-    localStorage.setItem('kuadra.perfil', 'cobrador');
+  it('cerrar y borrar vuelve al selector y conserva la marca del tutorial', async () => {
     real();
+    await elegir(/^Cobrador/);
     await userEvent.type(await screen.findByLabelText('Usuario'), 'demo');
     await teclearPin('123456');
     await aceptar();
@@ -95,21 +94,58 @@ describe('bienvenida y selector de perfil', () => {
       screen.getByRole('button', { name: 'Cerrar sesión y borrar datos de este teléfono' }),
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Sí, cerrar y borrar' }));
-    // Las preferencias sobreviven: vuelve directo a la entrada de su perfil.
-    expect(await screen.findByRole('heading', { name: 'Entra a tu ruta' })).toBeInTheDocument();
-    expect(localStorage.getItem('kuadra.perfil')).toBe('cobrador');
+    expect(await screen.findByRole('heading', { name: PREGUNTA })).toBeInTheDocument();
+    expect(localStorage.getItem('kuadra.perfil')).toBeNull();
     expect(localStorage.getItem('kuadra.tutorial')).toContain(':');
   });
 
-  it('el aviso de datos borrados también se ve en la bienvenida', async () => {
-    localStorage.setItem('kuadra.perfil', 'cobrador');
-    real();
+  it('con una cuenta abierta, la página principal muestra el selector y permite continuar', async () => {
+    const { db } = real();
+    await elegir(/^Cobrador/);
     await userEvent.type(await screen.findByLabelText('Usuario'), 'demo');
     await teclearPin('123456');
     await aceptar();
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Saltar tutorial' }));
-    localStorage.removeItem('kuadra.perfil');
+    const rol = localStorage.getItem('kuadra.perfil'); // el que dijo el servidor
+    expect(rol).toBe('admin');
+    // Bloquear durante el uso va directo al PIN; desde ahí se puede volver al selector.
+    await userEvent.click(screen.getByRole('link', { name: 'Más' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bloquear ahora' }));
+    await screen.findByRole('heading', { name: /Hola/ });
+    await elegir(/Cambiar perfil/);
+    expect(screen.getByRole('heading', { name: PREGUNTA })).toBeInTheDocument();
+    cleanup();
+
+    montarApp('/', { demo: false, db });
+    expect(await screen.findByRole('heading', { name: PREGUNTA })).toBeInTheDocument();
+    await elegir(/^Dueño o administrador/); // su mismo perfil: al PIN
+    expect(await screen.findByRole('heading', { name: /Hola/ })).toBeInTheDocument();
+    cleanup();
+
+    montarApp('/caja', { demo: false, db });
+    expect(await screen.findByRole('heading', { name: /Hola/ })).toBeInTheDocument();
+    cleanup();
+
+    montarApp('/', { demo: false, db });
+    await elegir(/^Continuar como/);
+    expect(await screen.findByRole('heading', { name: /Hola/ })).toBeInTheDocument();
+    await elegir(/Cambiar perfil/);
+    await elegir(/^Supervisor/);
+    expect(await db.sesion.count()).toBe(1); // nada se borra sin confirmar
+    await elegir(/Cerrar esta cuenta/);
+    expect(await screen.findByRole('heading', { name: 'Entra a tus rutas' })).toBeInTheDocument();
+    expect(await db.sesion.count()).toBe(0);
+  }, 20_000);
+
+  it('el aviso de datos borrados también se ve en la bienvenida', async () => {
+    real();
+    await elegir(/^Cobrador/);
+    await userEvent.type(await screen.findByLabelText('Usuario'), 'demo');
+    await teclearPin('123456');
+    await aceptar();
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Saltar tutorial' }));
     await userEvent.click(screen.getByRole('link', { name: 'Más' }));
     await userEvent.click(screen.getByRole('button', { name: 'Bloquear ahora' }));
     await screen.findByRole('heading', { name: /Hola/ });

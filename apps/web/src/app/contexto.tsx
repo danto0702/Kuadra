@@ -30,6 +30,7 @@ import type { Entorno as EntornoDatos } from '../datos/operaciones';
 import { ErrorDatosBorrados, ServicioAcceso, VERSION_TERMINOS } from '../seguridad/acceso';
 import { olvidarTutoriales } from '../componentes/tutorial/vistos';
 import { desactivarDemo } from './entorno';
+import { olvidarPerfil } from './perfiles';
 import type { PerfilElegible } from './perfiles';
 import type { Entorno } from './entorno';
 
@@ -177,13 +178,14 @@ export function ProveedorApp({
       // Primero se desmonta lo que lee datos; luego se suelta la llave y se borra.
       flushSync(() => setFase('iniciando'));
       await acceso.borrarTodo();
+      if (!demo) olvidarPerfil();
       setContexto(null);
       setPerfil(null);
       setOpciones([]);
       setAviso(mensaje);
       setFase('acceso');
     },
-    [acceso],
+    [acceso, demo],
   );
 
   useEffect(() => {
@@ -404,9 +406,11 @@ export function ProveedorApp({
     [iniciarSesion, prepararDemo],
   );
   const cambiarPerfilDemo = useCallback(async () => {
+    // Un cobro reciente espera por si se deshace: se envía ya, para que lo vean los otros perfiles.
+    await sync.sincronizar({ forzar: true }).catch(() => undefined);
     await acceso.cerrarEnServidor();
     await borrarYVolver(null);
-  }, [acceso, borrarYVolver]);
+  }, [acceso, borrarYVolver, sync]);
 
   const iniciarSesionCorreo = useCallback(
     async (correo: string, contrasena: string) => {

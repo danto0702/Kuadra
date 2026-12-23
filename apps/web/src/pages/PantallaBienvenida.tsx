@@ -11,7 +11,14 @@ const PUNTOS = [
   ['dash', 'El dueño ve todo en un solo lugar.'],
 ] as const;
 
-export function PantallaBienvenida({ onElegir }: { onElegir(perfil: PerfilElegible): void }) {
+export function PantallaBienvenida({
+  onElegir,
+  cuenta,
+}: {
+  onElegir(perfil: PerfilElegible): void;
+  /** Cuenta ya abierta en este dispositivo: se ofrece continuar con ella. */
+  cuenta?: { nombre: string; perfil: PerfilElegible | null; onContinuar(): void };
+}) {
   const { aviso } = useApp();
 
   /** `?demo=1` activa la demostración al cargar (ver `esDemo`). */
@@ -47,6 +54,21 @@ export function PantallaBienvenida({ onElegir }: { onElegir(perfil: PerfilElegib
               <Icono id="alert" />
               <span>{aviso}</span>
             </p>
+          ) : null}
+          {cuenta ? (
+            <button type="button" className="perfil perfil--cuenta" onClick={cuenta.onContinuar}>
+              <span className="perfil__icono">
+                <Icono id="user" />
+              </span>
+              <span className="perfil__texto">
+                <span className="perfil__nombre">Continuar como {cuenta.nombre}</span>
+                <span className="perfil__descripcion">
+                  {cuenta.perfil ? `${PERFILES[cuenta.perfil].nombre}. ` : ''}Desbloqueas con tu
+                  PIN.
+                </span>
+              </span>
+              <Icono id="arrow" tamano={20} />
+            </button>
           ) : null}
           <h2 className="bienvenida__pregunta">¿Cómo vas a usar Kuadra?</h2>
           <ul className="bienvenida__perfiles">

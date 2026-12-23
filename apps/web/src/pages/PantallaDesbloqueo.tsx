@@ -7,7 +7,7 @@ import { soportaBiometria } from '../seguridad/biometria';
 import { Boton, Hoja } from '../ui';
 import { Marca } from './PantallaAcceso';
 
-export function PantallaDesbloqueo() {
+export function PantallaDesbloqueo({ onCambiarPerfil }: { onCambiarPerfil?(): void } = {}) {
   const {
     perfil,
     desbloquear,
@@ -99,6 +99,11 @@ export function PantallaDesbloqueo() {
             disabled={ocupado}
           >
             Usar huella o rostro
+          </Boton>
+        ) : null}
+        {!demo && onCambiarPerfil ? (
+          <Boton variante="secundario" onClick={onCambiarPerfil}>
+            Cambiar perfil
           </Boton>
         ) : null}
         {cambiarPerfilDemo ? (

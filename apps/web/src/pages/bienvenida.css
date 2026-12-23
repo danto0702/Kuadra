@@ -82,6 +82,9 @@ button.perfil:hover {
 button.perfil:focus-visible {
   border-radius: var(--radius-card);
 }
+.perfil--cuenta {
+  border: 2px solid var(--yellow);
+}
 .perfil__icono {
   display: grid;
   place-items: center;

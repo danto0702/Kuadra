@@ -1,7 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { Shell } from './Shell';
 import { useApp } from './contexto';
+import { guardarPerfil, olvidarPerfil, PERFILES_ELEGIBLES } from './perfiles';
+import type { PerfilElegible } from './perfiles';
 import { PaginaRuta } from '../pages/PaginaRuta';
 import { PaginaCaja } from '../pages/PaginaCaja';
 import { PaginaMas } from '../pages/PaginaMas';
@@ -13,6 +15,7 @@ import { PaginaCliente } from '../pages/PaginaCliente';
 import { PaginaClienteNuevo } from '../pages/PaginaClienteNuevo';
 import { PaginaGastos } from '../pages/PaginaGastos';
 import { PantallaEntrada } from '../pages/PantallaEntrada';
+import { PantallaPortada } from '../pages/PantallaPortada';
 import { PantallaDesbloqueo } from '../pages/PantallaDesbloqueo';
 import { PantallaSelector } from '../pages/PantallaSelector';
 import { PantallaCrearPin } from '../pages/PantallaCrearPin';
@@ -33,8 +36,22 @@ const Plataforma = lazy(() =>
 );
 
 export function App() {
-  const { fase } = useApp();
+  const { fase, demo, contexto } = useApp();
   const { pathname } = useLocation();
+  // La página principal abre en el selector de perfil aunque ya haya una cuenta en el dispositivo.
+  // El bloqueo por inactividad y las direcciones internas van directo al PIN.
+  const [portada, setPortada] = useState(() => !demo && pathname === '/');
+  const [elegido, setElegido] = useState<PerfilElegible | null>(null);
+  const rol = contexto?.rol;
+  useEffect(() => {
+    if (fase !== 'lista') return;
+    setPortada(false);
+    setElegido(null);
+    if (demo || !rol) return;
+    const perfil = PERFILES_ELEGIBLES.find((p) => p === rol);
+    if (perfil) guardarPerfil(perfil);
+    else olvidarPerfil();
+  }, [fase, demo, rol]);
   // Tiene su propio acceso: no depende de empresa, ruta, perfil ni del PIN de este teléfono.
   if (pathname === '/plataforma' || pathname.startsWith('/plataforma/')) {
     return (
@@ -44,9 +61,15 @@ export function App() {
     );
   }
   if (fase === 'iniciando') return <p className="cargando-app">Cargando Kuadra…</p>;
-  if (fase === 'acceso') return <PantallaEntrada />;
+  if (fase === 'acceso') return <PantallaEntrada inicial={elegido} />;
   if (fase === 'crear-pin') return <PantallaCrearPin />;
-  if (fase === 'bloqueada') return <PantallaDesbloqueo />;
+  if (fase === 'bloqueada') {
+    return portada ? (
+      <PantallaPortada onContinuar={() => setPortada(false)} onOtraCuenta={setElegido} />
+    ) : (
+      <PantallaDesbloqueo onCambiarPerfil={() => setPortada(true)} />
+    );
+  }
   if (fase === 'elegir') return <PantallaSelector />;
   return (
     <Routes>
