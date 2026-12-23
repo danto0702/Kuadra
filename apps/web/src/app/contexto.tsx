@@ -95,6 +95,9 @@ export function mensajeAcceso(err: unknown, conCorreo = false): string {
     if (err.codigo === 'sin_organizacion') {
       return 'Esta cuenta todavía no está vinculada a ninguna empresa en Kuadra.';
     }
+    if (err.codigo === 'solo_plataforma') {
+      return 'Tu correo administra la plataforma, pero no tiene una empresa en Kuadra.';
+    }
     if (conCorreo && err.estado === 401) return 'Correo o contraseña incorrectos.';
     if (err.estado === 0) return 'Sin conexión. Para entrar por primera vez necesitas internet.';
     if (err.estado === 423) {

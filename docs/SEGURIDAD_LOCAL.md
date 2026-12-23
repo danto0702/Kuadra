@@ -10,7 +10,7 @@ Todas las tablas de la base local (IndexedDB) salvo `sesion`: clientes, crédito
 
 - Llaves primarias y campos indexados: identificadores (UUID), `estado`, `tabla`, `clave` (`tabla:id`), `orden` (marca de tiempo), `path` de la foto (`empresa/tipo/id`) y las claves de `meta` (nombres como `contexto` u `org`). No llevan datos personales, pero sí permiten saber cuántos registros hay y en qué estado. No están autenticados: quien pueda escribir en la base podría cambiarlos sin que se note.
 - En `sesion`: usuario, nombre y código de perfil (para la pantalla de bloqueo), sal, número de iteraciones, fecha de inicio e intentos fallidos.
-- En `localStorage`: tema, orden de la ruta y opciones de la demostración.
+- En `localStorage`: tema, orden de la ruta, opciones de la demostración, perfil elegido para entrar (`kuadra.perfil`) y quién ya vio el tutorial (`kuadra.tutorial`: UUID de perfil y rol). «Cerrar sesión y borrar» limpia la base local pero conserva estas preferencias.
 - Caché del service worker: la app y las zonas del mapa que se hayan visto (pueden revelar por dónde se trabaja). No guarda respuestas de la API ni fotos.
 - La memoria caché normal del navegador puede conservar las fotos de comprobantes que se abren en la bandeja o en caja.
 - Los archivos que el usuario descarga o comparte (PDF, Excel, CSV).

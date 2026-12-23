@@ -1,0 +1,223 @@
+/** Contenido del tutorial del primer ingreso, como datos. Cada frase describe algo que la app hace. */
+import { DESTINOS_PRINCIPALES } from '../../app/destinos';
+import { DESCRIPCIONES } from '../../app/perfiles';
+import { nombreRol } from '../../datos/personas';
+import type { Rol } from '../../datos/tipos';
+
+export interface Paso {
+  id: string;
+  titulo: string;
+  parrafos: string[];
+  lista?: string[];
+  /** Ruta del enlace de la navegación (`data-tour`) que se resalta. */
+  destino?: string;
+}
+
+export function pasosPara(rol: Rol, escritorio: boolean): Paso[] {
+  if (rol === 'bodeguero') return [];
+
+  /** En móvil las secciones secundarias están dentro de «Más». */
+  const enBarra = (ruta: string) => escritorio || DESTINOS_PRINCIPALES.some((d) => d.ruta === ruta);
+  const destino = (ruta: string) => (enBarra(ruta) ? ruta : '/mas');
+  const donde = (ruta: string, nombre: string) =>
+    enBarra(ruta) ? `«${nombre}»` : `«Más» → «${nombre}»`;
+
+  const bienvenida: Paso = {
+    id: 'bienvenida',
+    titulo: 'Te damos la bienvenida a Kuadra',
+    parrafos: [
+      `Tu perfil es ${nombreRol(rol).toLowerCase()}. ${DESCRIPCIONES[rol]}`,
+      'En pocos pasos ves cómo entrar y moverte. Para repetirlo: «Más» → «Ver tutorial».',
+    ],
+    destino: '/mas',
+  };
+
+  const olvido =
+    rol === 'admin'
+      ? '¿Olvidaste el PIN? En la pantalla de bloqueo toca «Cerrar sesión y borrar datos de este teléfono» y entra otra vez con tu correo. Si entras con usuario y PIN, escríbenos a contacto@pascalia.lat.'
+      : '¿Olvidaste el PIN? Pide uno nuevo a tu administrador. Luego, en la pantalla de bloqueo, toca «Cerrar sesión y borrar datos de este teléfono» y entra con señal.';
+
+  const volver: Paso = {
+    id: 'volver',
+    titulo: 'Cómo volver a entrar',
+    parrafos: [
+      'Entra siempre por kuadra.pascalia.lat.',
+      'En este dispositivo desbloqueas con tu PIN de 6 dígitos. Kuadra se bloquea tras 5 minutos sin uso.',
+      'Si fallas el PIN 5 veces, se borran los datos guardados aquí, incluso lo que no se haya enviado.',
+      olvido,
+    ],
+  };
+
+  const instalar: Paso = {
+    id: 'instalar',
+    titulo: 'Ponla en tu pantalla de inicio',
+    parrafos: ['Así la abres como cualquier otra app.'],
+    lista: [
+      'iPhone: Compartir → Agregar a inicio.',
+      'Android: menú ⋮ → Instalar app o Agregar a la pantalla principal.',
+      'Desde el ícono puede pedirte entrar otra vez.',
+    ],
+  };
+
+  const sinSenal: Paso = {
+    id: 'sin-senal',
+    titulo: 'Trabaja aunque no haya señal',
+    parrafos: [
+      'Los cobros, gastos y novedades se guardan en el teléfono y se envían cuando vuelve la señal.',
+      `${escritorio ? 'Abajo en el menú' : 'Arriba'} ves cuántos registros están «sin enviar» o «Todo enviado».`,
+      ...(rol === 'cobrador'
+        ? []
+        : ['Abrir cajas, verificar comprobantes y configurar necesitan señal.']),
+    ],
+  };
+
+  const comunes = [bienvenida, volver];
+
+  if (rol === 'cobrador') {
+    return [
+      ...comunes,
+      // Instalación y señal van juntas para no alargar el recorrido del cobrador.
+      {
+        id: 'instalar',
+        titulo: 'En tu inicio y sin señal',
+        parrafos: [
+          'Agrégala: en iPhone, Compartir → Agregar a inicio. En Android, menú ⋮ → Instalar app o Agregar a la pantalla principal.',
+          ...sinSenal.parrafos,
+        ],
+      },
+      {
+        id: 'ruta',
+        titulo: 'Tu ruta y el cobro',
+        parrafos: ['En «Ruta» ves tus clientes del día. Para cobrar:'],
+        lista: [
+          'Toca «Cobrar».',
+          'Elige «Efectivo», «Digital» o «Mixto».',
+          'Toca «Confirmar». Si es digital, antes anota cuenta, banco y referencia.',
+        ],
+        destino: '/',
+      },
+      {
+        id: 'clientes',
+        titulo: 'Clientes y mapa',
+        parrafos: [
+          `En ${donde('/clientes', 'Clientes')} buscas por nombre, apodo o documento. En la ficha puedes «Registrar novedad».`,
+          `En ${donde('/mapa', 'Mapa')} puedes «Ordenar por cercanía» o «Numerar en el mapa».`,
+        ],
+        destino: destino('/clientes'),
+      },
+      {
+        id: 'gastos',
+        titulo: 'Gastos',
+        parrafos: [
+          `En ${donde('/gastos', 'Gastos')} eliges la categoría, escribes el monto y tocas «Guardar gasto». La nota y la foto del recibo son opcionales.`,
+        ],
+        destino: destino('/gastos'),
+      },
+      {
+        id: 'caja',
+        titulo: 'Caja y precierre',
+        parrafos: [
+          'Tu supervisor o administrador abre tu caja cada día. Sin caja abierta no puedes cobrar.',
+          'Si entregas efectivo durante la jornada, usa «Registrar entrega».',
+          'Al terminar toca «Precerrar caja», declara tu efectivo y entrégalo.',
+        ],
+        destino: '/caja',
+      },
+    ];
+  }
+
+  if (rol === 'supervisor') {
+    return [
+      ...comunes,
+      {
+        id: 'instalar',
+        titulo: 'En tu inicio y sin señal',
+        parrafos: [
+          'Agrégala: en iPhone, Compartir → Agregar a inicio. En Android, menú ⋮ → Instalar app o Agregar a la pantalla principal.',
+          ...sinSenal.parrafos,
+        ],
+      },
+      {
+        id: 'ruta',
+        titulo: 'Ruta',
+        parrafos: [
+          'Ves los clientes de la ruta que elegiste, con sus cuotas y saldos.',
+          'Para ver otra de tus rutas: «Más» → «Cambiar de ruta».',
+        ],
+        destino: '/',
+      },
+      {
+        id: 'caja',
+        titulo: 'Caja del día',
+        parrafos: [
+          'En «Caja» abres las cajas del día con su base.',
+          'Con «Ver caja» revisas gastos y entregas, y la cierras al recibir el efectivo.',
+        ],
+        destino: '/caja',
+      },
+      {
+        id: 'verificacion',
+        titulo: 'Verificación',
+        parrafos: [
+          `En ${donde('/verificacion', 'Verificación')} revisas los pagos digitales y eliges «Aprobar» o «Rechazar».`,
+        ],
+        destino: destino('/verificacion'),
+      },
+      {
+        id: 'reportes',
+        titulo: 'Reportes de tus rutas',
+        parrafos: [
+          `En ${donde('/reportes', 'Reportes')} eliges periodo y ruta, y puedes «Exportar».`,
+        ],
+        destino: destino('/reportes'),
+      },
+    ];
+  }
+
+  return [
+    ...comunes,
+    instalar,
+    sinSenal,
+    {
+      id: 'personas',
+      titulo: 'Tu equipo',
+      parrafos: [
+        `En ${donde('/configuracion', 'Configuración')} → «Personas» toca «Nueva persona» para crear cobradores y supervisores con usuario y PIN.`,
+        'Entrégales esos datos en persona: Kuadra no vuelve a mostrar el PIN. A los supervisores asígnales rutas en «Rutas».',
+      ],
+      destino: destino('/configuracion'),
+    },
+    {
+      id: 'caja',
+      titulo: 'Caja y verificación',
+      parrafos: [
+        'En «Caja» abres las cajas del día, revisas gastos y entregas, y las cierras.',
+        `En ${donde('/verificacion', 'Verificación')} apruebas o rechazas los pagos digitales.`,
+      ],
+      destino: '/caja',
+    },
+    {
+      id: 'reportes',
+      titulo: 'Reportes y tu plan',
+      parrafos: [
+        `En ${donde('/reportes', 'Reportes')} ves recaudo y cartera, y puedes «Exportar».`,
+        'En «Más» → «Mi plan» revisas tu suscripción.',
+      ],
+      destino: destino('/reportes'),
+    },
+    {
+      id: 'configurar',
+      titulo: 'Configura en este orden',
+      parrafos: ['En «Ruta», la guía «Pon en marcha tu empresa» te muestra qué falta.'],
+      lista: [
+        'Crea una ruta.',
+        'Ponle cobrador (puedes ser tú).',
+        'Crea una plantilla de crédito.',
+        'Registra un cliente.',
+        'Crea su crédito desde la ficha.',
+        'Abre la caja del día.',
+      ],
+      destino: '/',
+    },
+  ];
+}

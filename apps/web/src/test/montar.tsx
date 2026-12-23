@@ -10,12 +10,20 @@ import { dbSinLlave } from '../datos/pruebas';
 
 export function montarApp(
   ruta = '/',
-  opciones: { api?: OpcionesSimulada; inactividadMs?: number; db?: KuadraDB } = {},
+  opciones: {
+    api?: OpcionesSimulada;
+    inactividadMs?: number;
+    db?: KuadraDB;
+    demo?: boolean;
+  } = {},
 ) {
   const db = opciones.db ?? dbSinLlave();
   const api = new ApiSimulada({ clientes: 12, ...opciones.api });
   const vista = render(
-    <ProveedorApp entorno={{ db, api, demo: true }} inactividadMs={opciones.inactividadMs}>
+    <ProveedorApp
+      entorno={{ db, api, demo: opciones.demo ?? true }}
+      inactividadMs={opciones.inactividadMs}
+    >
       <MemoryRouter initialEntries={[ruta]}>
         <App />
       </MemoryRouter>

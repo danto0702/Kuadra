@@ -42,3 +42,8 @@ Estados de dinero siempre con color **y** texto/icono (nunca solo color).
 - `prefers-reduced-motion` respetado; foco visible con anillo de 3px grafito + halo amarillo.
 - Móvil: barra inferior de navegación. ≥1024px: barra lateral + contenido en cuadrícula.
 - Voz: español de Colombia, tuteo, cordial y directo. Prometer solo lo que existe; lo planeado se marca como planeado. Demo con datos marcados como ficticios.
+
+## Entrada y tutorial
+
+- Todo entra por `/`. Sin sesión local ni perfil elegido: bienvenida con selector de perfil (dueño o administrador, supervisor, cobrador, sin cuenta). La elección se recuerda (`kuadra.perfil`) y es solo comodidad: el rol lo da el servidor. `?correo=1` equivale a elegir dueño; la demostración no muestra la bienvenida.
+- Tutorial del primer ingreso por persona y rol en cada dispositivo (no en demostración), repetible en Más. Pasos como datos en `componentes/tutorial/pasos.ts`; resalta el enlace con `data-tour`. Al cambiar la interfaz, revisar sus textos.

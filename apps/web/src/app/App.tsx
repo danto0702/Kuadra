@@ -12,7 +12,7 @@ import { PaginaClientes } from '../pages/PaginaClientes';
 import { PaginaCliente } from '../pages/PaginaCliente';
 import { PaginaClienteNuevo } from '../pages/PaginaClienteNuevo';
 import { PaginaGastos } from '../pages/PaginaGastos';
-import { PantallaAcceso } from '../pages/PantallaAcceso';
+import { PantallaEntrada } from '../pages/PantallaEntrada';
 import { PantallaDesbloqueo } from '../pages/PantallaDesbloqueo';
 import { PantallaSelector } from '../pages/PantallaSelector';
 import { PantallaCrearPin } from '../pages/PantallaCrearPin';
@@ -44,7 +44,7 @@ export function App() {
     );
   }
   if (fase === 'iniciando') return <p className="cargando-app">Cargando Kuadra…</p>;
-  if (fase === 'acceso') return <PantallaAcceso />;
+  if (fase === 'acceso') return <PantallaEntrada />;
   if (fase === 'crear-pin') return <PantallaCrearPin />;
   if (fase === 'bloqueada') return <PantallaDesbloqueo />;
   if (fase === 'elegir') return <PantallaSelector />;

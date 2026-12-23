@@ -3,6 +3,10 @@ import type { FormEvent } from 'react';
 import { EntradaPin, LARGO_PIN } from '../componentes/EntradaPin';
 import { activarDemo, desactivarDemo } from '../app/entorno';
 import { mensajeAcceso, useApp } from '../app/contexto';
+import { PERFILES } from '../app/perfiles';
+import type { PerfilElegible } from '../app/perfiles';
+import { NavLegal } from '../componentes/NavLegal';
+import { ErrorApi } from '../datos/api';
 import { Boton, Casilla, CampoTexto, Icono } from '../ui';
 
 export const ENLACES_LEGALES = {
@@ -19,11 +23,18 @@ export function Marca() {
   );
 }
 
-export function PantallaAcceso() {
+export function PantallaAcceso({
+  perfil,
+  onCambiarPerfil,
+}: {
+  /** Perfil elegido en la bienvenida; en la demostración no hay. */
+  perfil?: PerfilElegible;
+  onCambiarPerfil?(): void;
+} = {}) {
   const { iniciarSesion, iniciarSesionCorreo, entrarDemo, aviso, demo } = useApp();
-  // Quien viene de activar o cambiar su contraseña llega con `?correo=1`.
-  const [conCorreo, setConCorreo] = useState(
-    () => new URLSearchParams(window.location.search).get('correo') === '1',
+  // El dueño entra con correo; los demás, con usuario y PIN.
+  const [conCorreo, setConCorreo] = useState(() =>
+    perfil ? perfil === 'admin' : new URLSearchParams(window.location.search).get('correo') === '1',
   );
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
@@ -32,6 +43,7 @@ export function PantallaAcceso() {
   const [terminos, setTerminos] = useState(false);
   const [mayor, setMayor] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [codigo, setCodigo] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
   const usuarioValido = /^[a-z0-9._-]{3,32}$/.test(usuario.trim().toLowerCase());
@@ -45,10 +57,12 @@ export function PantallaAcceso() {
     if (!listo || cargando) return;
     setCargando(true);
     setError(null);
+    setCodigo(null);
     try {
       if (conCorreo) await iniciarSesionCorreo(correo, contrasena);
       else await iniciarSesion(usuario, pin, true);
     } catch (err) {
+      setCodigo(err instanceof ErrorApi ? (err.codigo ?? null) : null);
       setError(
         demo
           ? `${mensajeAcceso(err, conCorreo)} Estás en la demostración: para entrar a tu cuenta, toca «Salir de la demostración».`
@@ -87,7 +101,22 @@ export function PantallaAcceso() {
     <main className="acceso" id="contenido" tabIndex={-1}>
       <div className="acceso__tarjeta">
         <Marca />
-        <h1 className="acceso__titulo">Entra a tu ruta</h1>
+        <h1 className="acceso__titulo">{perfil ? PERFILES[perfil].titulo : 'Entra a tu ruta'}</h1>
+        {perfil ? (
+          <div className="acceso__perfil">
+            <p>
+              Entras como <strong>{PERFILES[perfil].nombre}</strong> ·
+            </p>
+            <button type="button" className="acceso__alterno" onClick={onCambiarPerfil}>
+              Cambiar perfil
+            </button>
+          </div>
+        ) : null}
+        {perfil === 'admin' ? (
+          <p className="pagina__apoyo">
+            Si te crearon dentro de la empresa con usuario y PIN, toca «Entrar con usuario y PIN».
+          </p>
+        ) : null}
         {demo ? (
           <p className="banner" role="note">
             <Icono id="alert" />
@@ -134,7 +163,11 @@ export function PantallaAcceso() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                ayuda="El que te dio tu supervisor, sin espacios."
+                ayuda={
+                  perfil
+                    ? 'El que te dio tu administrador, sin espacios.'
+                    : 'El que te dio tu supervisor, sin espacios.'
+                }
               />
               <EntradaPin
                 valor={pin}
@@ -167,6 +200,16 @@ export function PantallaAcceso() {
               {error}
             </p>
           ) : null}
+          {codigo === 'sin_organizacion' ? (
+            <a className="acceso__planes" href="/planes">
+              Pide tu prueba de 14 días
+            </a>
+          ) : null}
+          {codigo === 'solo_plataforma' ? (
+            <a className="boton boton--secundario" href="/plataforma">
+              Ir al panel de plataforma
+            </a>
+          ) : null}
           <Boton type="submit" cargando={cargando} disabled={!listo}>
             Entrar
           </Boton>
@@ -177,6 +220,7 @@ export function PantallaAcceso() {
           onClick={() => {
             setConCorreo((v) => !v);
             setError(null);
+            setCodigo(null);
           }}
         >
           {conCorreo ? 'Entrar con usuario y PIN' : 'Entrar con correo'}
@@ -207,19 +251,7 @@ export function PantallaAcceso() {
         <a className="acceso__planes" href="/planes">
           Conoce los planes o pide tu prueba
         </a>
-        <nav className="legales" aria-label="Documentos legales">
-          <ul className="legales__lista">
-            <li>
-              <a href="/terminos/">Términos</a>
-            </li>
-            <li>
-              <a href="/politica-de-datos/">Privacidad y datos</a>
-            </li>
-            <li>
-              <a href="/aviso-legal/">Aviso legal</a>
-            </li>
-          </ul>
-        </nav>
+        <NavLegal />
       </div>
     </main>
   );

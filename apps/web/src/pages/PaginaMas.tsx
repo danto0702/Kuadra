@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { NavLink } from 'react-router';
 import { Boton, Hoja, Icono, Tarjeta } from '../ui';
 import { DESTINOS_SECUNDARIOS, destinosPara } from '../app/destinos';
 import { guardarTema, leerTema } from '../app/tema';
 import type { Tema } from '../app/tema';
+import { useEnLinea } from '../app/useEnLinea';
 import { useEscritorio } from '../app/useEscritorio';
 import { useApp, usePendientes } from '../app/contexto';
 import { EntradaPin } from '../componentes/EntradaPin';
+import { VerTutorial } from '../componentes/tutorial/contexto';
+import { DESCRIPCIONES } from '../app/perfiles';
+import { nombreRol } from '../datos/personas';
 import { soportaBiometria } from '../seguridad/biometria';
 import { ErrorPinIncorrecto } from '../seguridad/cripto';
 
@@ -22,9 +26,12 @@ const LEGALES = [
 
 export function PaginaMas() {
   const [tema, setTema] = useState<Tema>(leerTema);
+  const verTutorial = useContext(VerTutorial);
   const escritorio = useEscritorio();
-  const { perfil, contexto, demo, sync, bloquear, cambiarRuta, cerrarYBorrar, acceso, db } =
+  const { perfil, contexto, demo, sync, bloquear, cambiarRuta, cerrarYBorrar, acceso, db, api } =
     useApp();
+  const enLinea = useEnLinea();
+  const [dePlataforma, setDePlataforma] = useState(false);
   const { pendientes } = usePendientes();
   const sinSubir = useLiveQuery(async () => {
     const [fotos, decisiones] = await Promise.all([db.fotos.count(), db.decisiones.count()]);
@@ -53,6 +60,20 @@ export function PaginaMas() {
       vivo = false;
     };
   }, [acceso]);
+
+  // Solo decide si se muestra el atajo: el panel vuelve a pedir la contraseña y el servidor manda.
+  const rol = contexto?.rol;
+  useEffect(() => {
+    if (demo || rol !== 'admin' || !enLinea) return;
+    let vivo = true;
+    void api.rpc('es_plataforma_admin', {}).then(
+      (r) => vivo && setDePlataforma(r === true),
+      () => undefined,
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [api, demo, rol, enLinea]);
 
   function elegir(t: Tema) {
     setTema(t);
@@ -130,6 +151,29 @@ export function PaginaMas() {
           </p>
         ) : null}
       </Tarjeta>
+
+      {contexto ? (
+        <Tarjeta className="mas__bloque" aria-labelledby="mas-perfil">
+          <h2 id="mas-perfil" className="mas__subtitulo">
+            Tu perfil
+          </h2>
+          <p>
+            <strong>{nombreRol(contexto.rol)}</strong>
+          </p>
+          <p className="pagina__apoyo">{DESCRIPCIONES[contexto.rol]}</p>
+          {verTutorial ? (
+            <Boton variante="secundario" icono="book" onClick={verTutorial}>
+              Ver tutorial
+            </Boton>
+          ) : null}
+          {dePlataforma ? (
+            <a className="boton boton--secundario" href="/plataforma">
+              <Icono id="shield" />
+              <span>Ir al panel de plataforma</span>
+            </a>
+          ) : null}
+        </Tarjeta>
+      ) : null}
 
       {contexto?.rol === 'admin' ? (
         <Tarjeta className="mas__bloque">

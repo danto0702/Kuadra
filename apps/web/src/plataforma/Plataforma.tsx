@@ -169,6 +169,9 @@ function Entrada({ onDentro }: { onDentro(): void }) {
             Entrar al panel
           </Boton>
         </form>
+        <a className="panel-entrada__volver" href="/">
+          Volver al inicio
+        </a>
       </Tarjeta>
     </main>
   );

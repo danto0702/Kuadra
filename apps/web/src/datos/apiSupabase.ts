@@ -118,8 +118,14 @@ export class ApiSupabase implements ApiKuadra {
     if (errorPerfil) throw new ErrorApi(500, errorPerfil.message);
     const activa = perfil ? (await this.mis_contextos()).length > 0 : false;
     if (!perfil || !activa) {
+      // Se consulta con la sesión aún abierta, para orientar a quien administra la plataforma.
+      const dePlataforma = await this.rpc('es_plataforma_admin', {}).then(
+        (r) => r === true,
+        () => false,
+      );
       await this.cerrarSesion();
-      const codigo = perfil ? 'cuenta_desactivada' : 'sin_organizacion';
+      const sinEmpresa = perfil ? 'cuenta_desactivada' : 'sin_organizacion';
+      const codigo = dePlataforma ? 'solo_plataforma' : sinEmpresa;
       throw new ErrorApi(403, codigo, codigo);
     }
     return {

@@ -1,17 +1,22 @@
-import { NavLink, Outlet } from 'react-router';
+import { useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router';
 import { Icono, IndicadorConexion, IndicadorPendientes } from '../ui';
 import { useApp, usePendientes } from './contexto';
 import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES, destinosPara } from './destinos';
 import type { Destino } from './destinos';
 import { useEscritorio } from './useEscritorio';
 import { AvisoSuscripcion } from '../componentes/AvisoSuscripcion';
+import { VerTutorial } from '../componentes/tutorial/contexto';
+import { pasosPara } from '../componentes/tutorial/pasos';
+import { Tutorial } from '../componentes/tutorial/Tutorial';
+import { marcarTutorialVisto, tutorialVisto } from '../componentes/tutorial/vistos';
 
 function Enlaces({ destinos }: { destinos: Destino[] }) {
   return (
     <ul className="nav__lista">
       {destinos.map((d) => (
         <li key={d.ruta} className="nav__item">
-          <NavLink to={d.ruta} end={d.ruta === '/'} className="nav__enlace">
+          <NavLink to={d.ruta} end={d.ruta === '/'} className="nav__enlace" data-tour={d.ruta}>
             <Icono id={d.icono} />
             <span>{d.etiqueta}</span>
           </NavLink>
@@ -34,6 +39,19 @@ export function Shell() {
   const escritorio = useEscritorio();
   const { pendientes, rechazados } = usePendientes();
   const { demo, contexto } = useApp();
+  const navegar = useNavigate();
+  const rol = contexto?.rol;
+  const pasos = rol ? pasosPara(rol, escritorio) : [];
+  // Solo en el primer ingreso de esta persona en este dispositivo, y nunca solo en la demostración.
+  // Si la app se bloquea antes de terminar, este componente se desmonta y vuelve a abrirse.
+  const [tutorial, setTutorial] = useState(
+    () =>
+      !demo && !!contexto && pasos.length > 0 && !tutorialVisto(contexto.perfil_id, contexto.rol),
+  );
+  function cerrarTutorial() {
+    if (contexto) marcarTutorialVisto(contexto.perfil_id, contexto.rol);
+    setTutorial(false);
+  }
   return (
     <div className={`shell ${escritorio ? 'shell--escritorio' : 'shell--movil'}`}>
       <a href="#contenido" className="saltar">
@@ -68,7 +86,9 @@ export function Shell() {
             </p>
           ) : null}
           <AvisoSuscripcion />
-          <Outlet />
+          <VerTutorial.Provider value={pasos.length > 0 ? () => setTutorial(true) : null}>
+            <Outlet />
+          </VerTutorial.Provider>
         </div>
       </main>
       {escritorio ? null : (
@@ -76,6 +96,24 @@ export function Shell() {
           <Enlaces destinos={DESTINOS_PRINCIPALES} />
         </nav>
       )}
+      {tutorial && pasos.length > 0 ? (
+        <Tutorial
+          pasos={pasos}
+          escritorio={escritorio}
+          onCerrar={cerrarTutorial}
+          accionFinal={
+            rol === 'admin' && !contexto?.ruta_id
+              ? {
+                  texto: 'Crear mi primera ruta',
+                  hacer: () => {
+                    cerrarTutorial();
+                    void navegar('/configuracion/rutas');
+                  },
+                }
+              : undefined
+          }
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,0 +1,107 @@
+/* Por encima de la navegación (30) y de las hojas (60). */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+.tour__velo {
+  position: absolute;
+  inset: 0;
+}
+.tour__velo--oscuro {
+  background: rgba(31, 31, 31, 0.62);
+}
+.tour__anillo {
+  position: fixed;
+  pointer-events: none;
+  border: 3px solid var(--yellow);
+  border-radius: 18px;
+  box-shadow: 0 0 0 200vmax rgba(31, 31, 31, 0.62);
+}
+.tour__tarjeta {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  max-width: 520px;
+  max-height: calc(100dvh - 24px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  background: var(--paper);
+  border: var(--borde) solid var(--line);
+  border-top: 6px solid var(--yellow);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  animation: tour-entra 0.2s ease-out;
+}
+@keyframes tour-entra {
+  from {
+    opacity: 0;
+  }
+}
+.tour__cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tour__cuenta {
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tour__saltar {
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tour__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.tour__titulo {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.tour__titulo:focus {
+  outline: none;
+}
+.tour__titulo:focus-visible {
+  outline: 3px solid var(--ink);
+}
+.tour__lista {
+  margin: 0;
+  padding-left: 22px;
+}
+.tour__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tour__acciones .boton {
+  flex: 1 1 110px;
+}
+.tour__acciones .tour__principal {
+  flex-basis: 100%;
+}
+@media (min-width: 1024px) {
+  .tour__tarjeta {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    width: 420px;
+    margin: 0;
+  }
+}

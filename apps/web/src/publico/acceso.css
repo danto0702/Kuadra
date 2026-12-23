@@ -32,3 +32,13 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.acceso__perfil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  color: var(--muted);
+}
+.acceso__perfil strong {
+  color: var(--ink);
+}
