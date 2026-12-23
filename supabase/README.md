@@ -44,7 +44,7 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 
 ## Acceso de soporte (`20261223001400`)
 
-El administrador de la empresa autoriza un acceso temporal (`autorizar_soporte`: 1, 3 o 7 días, con motivo) y lo quita con `revocar_soporte`. La plataforma entra con `soporte_entrar`, que anota cada ingreso en la auditoría de la empresa y en `plataforma_eventos`; el ingreso vale una hora. `soporte_activo` exige ese ingreso. La única puerta a los datos es `soporte_ver`, de solo lectura y sin documento, teléfonos, dirección, coordenadas, referencias ni fotos: las políticas RLS no abren ninguna tabla al soporte. Formas en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_soporte.sql` (base `kuadra_test9`). Pendiente de aplicar.
+El administrador de la empresa autoriza un acceso temporal (`autorizar_soporte`: 1, 3 o 7 días, con motivo) y lo quita con `revocar_soporte`. La plataforma entra con `soporte_entrar`, que anota cada ingreso en la auditoría de la empresa y en `plataforma_eventos`; el ingreso vale una hora. `soporte_activo` exige ese ingreso. La única puerta a los datos es `soporte_ver`, de solo lectura y sin documento, teléfonos, dirección, coordenadas, referencias ni fotos: las políticas RLS no abren ninguna tabla al soporte. Formas en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_soporte.sql` (base `kuadra_test9`). Aplicada.
 
 ## Motor de créditos en servidor (etapa 2B)
 
