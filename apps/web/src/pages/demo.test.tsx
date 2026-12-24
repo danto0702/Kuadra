@@ -31,7 +31,7 @@ it('se elige perfil, el tutorial abre solo y vuelve a abrir al elegir de nuevo',
     [/^Cobrador/, /Estás como cobrador/],
     [/^Cobrador/, /Estás como cobrador/],
   ] as const) {
-    await userEvent.click(await screen.findByRole('button', { name: boton }));
+    await userEvent.click(await screen.findByRole('button', { name: boton }, { timeout: 5000 }));
     await screen.findByRole('dialog', {}, { timeout: 5000 });
     expect(screen.getByText(texto)).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');

@@ -207,7 +207,10 @@ export class ApiSimulada implements ApiKuadra {
       config: {
         demo: true,
         ventana_anulacion_min: 10,
-        qr_url: '/demo-qr.svg',
+        // Ficticio y no pagable. Quien trae su propio `qr_url` sustituye el QR de la demostración.
+        ...(opciones.config && 'qr_url' in opciones.config
+          ? {}
+          : { qr_contenido: 'Demostración de Kuadra: este código no recibe pagos' }),
         llaves: [{ tipo: 'Bre-B', valor: '@negocio-demo (ficticia)' }],
         bancos: ['Nequi', 'Daviplata', 'Bancolombia', 'Bre-B'],
         ...opciones.config,

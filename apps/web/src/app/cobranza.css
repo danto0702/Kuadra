@@ -348,6 +348,20 @@
   height: auto;
   background: #ffffff;
 }
+/* El QR es negro sobre blanco en todos los temas. */
+.qr__imagen path {
+  fill: #000000;
+}
+.qr__negocio {
+  font-family: var(--font-titulo);
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.qr__titular {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
 .qr__llaves {
   list-style: none;
   margin: 0;

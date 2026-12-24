@@ -9,6 +9,9 @@ export type Rol = 'cobrador' | 'supervisor' | 'bodeguero' | 'admin';
 
 export interface OrgConfig {
   ventana_anulacion_min?: number;
+  /** Contenido del QR de pago del negocio (texto): se dibuja en el teléfono, sin señal. */
+  qr_contenido?: string;
+  /** Imagen de respaldo si no hay `qr_contenido`. */
   qr_url?: string;
   llaves?: Array<{ tipo: string; valor: string }>;
   bancos?: string[];

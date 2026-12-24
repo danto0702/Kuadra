@@ -254,4 +254,32 @@ export const EQUIPO: Articulo[] = [
     roles: ['admin'],
     ir: { ruta: '/configuracion/empresa', texto: 'Ir a Empresa' },
   },
+  {
+    id: 'cargar-qr',
+    tema: 'configuracion',
+    pregunta: '¿Cómo cargo el QR y las llaves de pago del negocio?',
+    variantes: [
+      'donde pongo mi qr de nequi',
+      'subir el codigo qr',
+      'configurar qr',
+      'agregar llave bre b',
+      'poner mi daviplata o cuenta bancaria',
+      'cambiar la cuenta donde me pagan',
+      'cargar imagen del qr',
+    ],
+    respuesta: [
+      'En «Configuración», sección «QR y llaves». Tus cobradores los muestran al cliente cuando paga digital, también sin señal.',
+      'La imagen no sale de tu equipo: Kuadra lee el contenido del QR y lo vuelve a dibujar. Para guardar necesitas señal.',
+    ],
+    pasos: [
+      'Toca «Cargar imagen del QR» y elige una foto o captura del QR fijo del negocio. Para reemplazarlo usa «Cambiar imagen».',
+      'Revisa el nombre que aparece: la plata llega a esa cuenta.',
+      'En las llaves, elige el tipo, escribe el número y toca «Agregar llave».',
+      'Toca «Guardar QR y llaves». Con «Ver como lo ve el cliente» lo revisas.',
+    ],
+    aviso: 'No sirve un QR con valor fijo o de un solo pago.',
+    roles: ['admin'],
+    ir: { ruta: '/configuracion/pagos', texto: 'Ir a QR y llaves' },
+    guia: 'cargar-qr',
+  },
 ];

@@ -82,6 +82,7 @@ Admin o supervisor de la ruta. `p = { id, org_id, credito_id, metodo: 'efectivo'
 - La fila sube primero y la foto después (fase 2, con reintento). El pago lleva `comprobante_path` y el gasto `foto_recibo_path` desde la inserción.
 - Lectura con `createSignedUrl` (10 min).
 - `organizaciones.config.foto_comprobante_obligatoria = true` obliga la foto en cobros digitales (validación de la app).
+- `organizaciones.config.qr_contenido` (texto, máx. 1000): contenido del QR de pago; la app lo vuelve a dibujar (la imagen elegida no se sube). `qr_url` es respaldo si falta. `llaves`: hasta 5 `{ tipo, valor }`. Lo edita solo el administrador en `/configuracion/pagos`; sin QR o llaves, la clave no existe.
 
 ## Etapa 5: caja (migración `20261222000800`)
 

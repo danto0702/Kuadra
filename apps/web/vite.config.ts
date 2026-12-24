@@ -73,8 +73,9 @@ export default defineConfig({
         // Las caras de Pascalbot: la ayuda también funciona sin señal.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,woff}', 'pascalbot/*.webp'],
         // Excel solo se genera con señal (hay que traer los datos): no ocupa el precache.
+        // El lector de QR solo sirve al cargar una imagen para guardarla, y eso exige señal.
         // Las páginas legales usan sus propias copias de las fuentes: sin señal caen a la del sistema.
-        globIgnores: ['**/excel-*.js', 'fuentes/**'],
+        globIgnores: ['**/excel-*.js', '**/lector-qr-*.js', 'fuentes/**'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [new RegExp(`^/(${LEGALES})(/|\\?|$)`)],
         cleanupOutdatedCaches: true,

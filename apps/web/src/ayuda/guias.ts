@@ -241,6 +241,36 @@ export const GUIAS: Guia[] = [
     ],
   },
   {
+    id: 'cargar-qr',
+    titulo: 'Cargar el QR y las llaves',
+    resumen: 'Lo que ve el cliente cuando paga digital.',
+    icono: 'devices',
+    roles: ['admin'],
+    pasos: [
+      {
+        titulo: 'El QR',
+        parrafos: [
+          'Toca «Cargar imagen del QR» y elige el QR fijo del negocio.',
+          'Revisa que el nombre sea el tuyo: la plata llega a esa cuenta.',
+        ],
+        ruta: '/configuracion/pagos',
+        ancla: 'pagos-qr',
+      },
+      {
+        titulo: 'Las llaves',
+        parrafos: ['Elige el tipo, escribe la llave y toca «Agregar llave». Puedes tener hasta 5.'],
+        ruta: '/configuracion/pagos',
+        ancla: 'pagos-llaves',
+      },
+      {
+        titulo: 'Guarda',
+        parrafos: ['Toca «Guardar QR y llaves». El equipo los recibe cuando sincroniza con señal.'],
+        ruta: '/configuracion/pagos',
+        ancla: 'pagos-guardar',
+      },
+    ],
+  },
+  {
     id: 'crear-plantilla',
     titulo: 'Crear una plantilla',
     resumen: 'Guarda las condiciones de tus créditos.',

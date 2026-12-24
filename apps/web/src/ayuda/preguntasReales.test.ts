@@ -30,6 +30,7 @@ describe('Pascalbot con la ayuda real', () => {
     ['como meto un trabajador nuevo', 'admin', 'crear-persona'],
     ['quiero prestarle otra vez al mismo', 'admin', 'renovar-credito'],
     ['como cambio el interes', 'admin', 'condiciones-credito'],
+    ['donde pongo mi qr de nequi', 'admin', 'cargar-qr'],
     ['me robaron el celular', 'admin', 'telefono-perdido-equipo'],
     ['un cobrador me esta robando', 'admin', 'control-cobrador'],
     ['ganancias del mes', 'admin', 'indicadores-periodo'],

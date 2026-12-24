@@ -1,7 +1,11 @@
 // Etapa 8: una empresa vacía se configura desde la app hasta cobrar la primera cuota y renovar.
 // CAPTURAS=1 guarda las pantallas en docs/capturas.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import jsQR from 'jsqr';
+import sharp from 'sharp';
+import { encode } from 'uqr';
 import { abrirDemo, entrarConDemo, RAIZ_WEB, tecleaPin } from './comun.mjs';
 
 const MOVIL = { viewport: { width: 390, height: 844 }, hasTouch: true };
@@ -21,6 +25,7 @@ const PANTALLAS = [
   '/configuracion/personas',
   '/configuracion/plantillas',
   '/configuracion/empresa',
+  '/configuracion/pagos',
 ];
 
 async function captura(pagina, nombre) {
@@ -226,7 +231,123 @@ async function cobradorSinAcceso(navegador) {
   await contexto.close();
 }
 
+/** QR EMVCo válido de un comercio que no existe. */
+function emvFicticio() {
+  const campo = (id, v) => `${id}${String(v.length).padStart(2, '0')}${v}`;
+  const cuerpo = [
+    campo('00', '01'),
+    campo('01', '11'),
+    campo('26', campo('00', 'co.ficticio.prueba') + campo('01', '0000000000')),
+    campo('52', '0000'),
+    campo('53', '170'),
+    campo('58', 'CO'),
+    campo('59', 'NEGOCIO FICTICIO'),
+    campo('60', 'CIUDAD FICTICIA'),
+    '6304',
+  ].join('');
+  let crc = 0xffff;
+  for (const b of Buffer.from(cuerpo)) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i += 1) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xffff;
+  }
+  return cuerpo + crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/** Imagen PNG del QR, pintada en la página como una captura cualquiera. */
+async function pngQr(pagina, texto) {
+  const { data } = encode(texto, { ecc: 'M', border: 4 });
+  const url = await pagina.evaluate((m) => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lienzo.height = m.length * 8;
+    const ctx = lienzo.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+    ctx.fillStyle = '#000';
+    m.forEach((f, y) => f.forEach((v, x) => v && ctx.fillRect(x * 8, y * 8, 8, 8)));
+    return lienzo.toDataURL('image/png');
+  }, data);
+  return Buffer.from(url.split(',')[1], 'base64');
+}
+
+/** Lo que leería la cámara del cliente en el QR que está en pantalla. */
+async function leerEnPantalla(pagina) {
+  const foto = await pagina
+    .getByRole('dialog', { name: 'QR del negocio' })
+    .getByRole('img', { name: 'Código QR para pagar al negocio' })
+    .screenshot();
+  const { data, info } = await sharp(foto)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
+}
+
+async function abrirQrAlCobrar(pagina) {
+  await ir(pagina, '/');
+  await pagina
+    .getByRole('button', { name: /^Cobrar a/ })
+    .first()
+    .click();
+  const hoja = pagina.getByRole('dialog');
+  await hoja.getByRole('button', { name: 'Digital', exact: true }).click();
+  await hoja.getByRole('button', { name: 'Mostrar QR del negocio' }).click();
+  await pagina.getByRole('dialog', { name: 'QR del negocio' }).waitFor();
+}
+
+async function qrYLlaves(navegador, opciones, sufijo, sinDesbordamiento) {
+  const sw = await readFile(join(RAIZ_WEB, 'dist', 'sw.js'), 'utf8');
+  assert.match(sw, /dibujo-qr-/, 'el dibujo del QR va en el precache');
+  assert.doesNotMatch(sw, /lector-qr-/, 'el lector no ocupa el precache');
+
+  const contexto = await navegador.newContext(opciones);
+  const pagina = await abrirDemo(contexto);
+  const errores = [];
+  pagina.on('pageerror', (e) => errores.push(e.message));
+  await entrarConDemo(pagina);
+  await ir(pagina, '/configuracion/pagos');
+  const texto = emvFicticio();
+  await pagina.getByLabel('Imagen del QR').setInputFiles({
+    name: 'qr-ficticio.png',
+    mimeType: 'image/png',
+    buffer: await pngQr(pagina, texto),
+  });
+  await pagina.getByText('A nombre de: NEGOCIO FICTICIO · CIUDAD FICTICIA').waitFor();
+  await pagina.getByRole('img', { name: 'Código QR para pagar al negocio' }).waitFor();
+  await pagina.getByLabel('Tipo de llave').selectOption('Nequi');
+  await pagina.getByLabel('Número o llave').fill('300 000 0000');
+  await pagina.getByRole('button', { name: 'Agregar llave' }).click();
+  await revisar(pagina, `QR y llaves ${sufijo}`, sinDesbordamiento);
+  await captura(pagina, `pagos-${sufijo}`);
+  await pagina.getByRole('button', { name: 'Guardar QR y llaves' }).click();
+  // La demostración ya trae un QR y una llave: cambiarlos pide confirmación.
+  await pagina.getByRole('button', { name: 'Sí, guardar' }).click();
+  await pagina.getByText('cuando sincronicen con señal').waitFor();
+
+  await abrirQrAlCobrar(pagina);
+  assert.equal(await leerEnPantalla(pagina), texto, 'el QR en pantalla dice lo mismo');
+  await pagina.getByText('3000000000').waitFor();
+  await revisar(pagina, `QR al cobrar ${sufijo}`, sinDesbordamiento);
+  if (opciones.hasTouch) {
+    await pagina.setViewportSize({ width: 320, height: 640 });
+    await sinDesbordamiento(pagina, 'QR al cobrar a 320 px');
+    assert.equal(await leerEnPantalla(pagina), texto, 'legible a 320 px');
+    await pagina.setViewportSize(opciones.viewport);
+  }
+
+  // Sin señal y desde cero: el dibujo sale del precache y el contenido, del teléfono.
+  await contexto.setOffline(true);
+  await pagina.reload();
+  await tecleaPin(pagina, '123456');
+  await abrirQrAlCobrar(pagina);
+  assert.equal(await leerEnPantalla(pagina), texto, 'sin señal sigue dibujando');
+  assert.deepEqual(errores, [], `errores en la página (QR ${sufijo})`);
+  await contexto.close();
+}
+
 export async function e2eConfiguracion(navegador, ok, sinDesbordamiento) {
+  await qrYLlaves(navegador, MOVIL, 'movil', sinDesbordamiento);
+  await qrYLlaves(navegador, ESCRITORIO, 'pc', sinDesbordamiento);
+  ok('QR y llaves: cargar imagen, guardar, mostrar al cobrar y leerlo, también sin señal');
   await recorrido(navegador, MOVIL, 'movil', sinDesbordamiento);
   ok(
     'empresa vacía en móvil: ruta, persona, plantilla, cliente, crédito, caja, cobro y renovación',
