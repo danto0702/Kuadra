@@ -34,6 +34,10 @@ export interface OpcionesCola {
   reloj?: Reloj;
   /** Se llama al terminar una tanda en la que se rechazó algún pago. */
   alRechazar?: () => void;
+  /** Verdadero si no hay que enviar (falta reconectar la cuenta o se está cambiando el PIN). */
+  detenida?: () => boolean;
+  /** La sesión ya no sirve: se decide si se borra o se pide reconectar. */
+  alSesionMuerta?: () => void;
 }
 
 /**
@@ -125,7 +129,7 @@ export class ColaDecisiones {
 
   private async enviarVencidas(): Promise<void> {
     // Con el plan vencido las decisiones esperan; la sincronización levanta la pausa.
-    if (await colaPausada(this.op.db)) return;
+    if (this.op.detenida?.() || (await colaPausada(this.op.db))) return;
     const todas = await this.op.db.decisiones.orderBy('orden').toArray();
     let rechazos = 0;
     for (const { pago_id } of todas) {
@@ -150,7 +154,14 @@ export class ColaDecisiones {
             this.avisar();
             break; // no se aplicó ni se descarta
           }
-          if (err.noAutorizado) await this.op.api.refrescarSesion().catch(() => null);
+          if (err.noAutorizado) {
+            const tokens = await this.op.api.refrescarSesion().catch(() => undefined);
+            // Sesión muerta: la decisión espera a que se reconecte, sin gastar intentos.
+            if (tokens === null) {
+              this.op.alSesionMuerta?.();
+              break;
+            }
+          }
           if (err.transitorio || err.noAutorizado) {
             this.inciertas.add(d.pago_id);
             const intentos = d.intentos + 1;

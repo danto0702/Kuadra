@@ -12,10 +12,18 @@ import {
   crearBoveda,
   envolverConPrf,
   ErrorPinIncorrecto,
+  leerTokens,
+  reenvolverConPin,
 } from './cripto';
+import { claseCuenta } from './cuenta';
+import type { ClaseCuenta } from './cuenta';
 import type { Boveda, RegistroBoveda } from './cripto';
 
 export const MAX_INTENTOS_PIN = 5;
+/** Errores de «Tu PIN actual» (app abierta) antes de bloquear. */
+export const MAX_FALLOS_PIN_ABIERTA = 3;
+/** Respuestas con las que el servidor dice que la sesión ya no sirve (no es red ni caída). */
+const SESION_RECHAZADA = [400, 401, 403];
 export const INACTIVIDAD_MIN_DEFECTO = 5;
 export const VERSION_TERMINOS = '1.0';
 
@@ -47,6 +55,14 @@ export class ErrorSesionExistente extends Error {
   }
 }
 
+/** Al reconectar se entró con la cuenta de otra persona. */
+export class ErrorPerfilDistinto extends Error {
+  constructor() {
+    super('Esa cuenta es de otra persona. Entra con la tuya: en este teléfono no se cambió nada.');
+    this.name = 'ErrorPerfilDistinto';
+  }
+}
+
 export interface Aceptacion {
   terminos_en: string;
   mayor_de_18: boolean;
@@ -61,6 +77,11 @@ export class ServicioAcceso {
   private sal: string | null = null;
   /** Tokens renovados mientras la app estaba bloqueada: se vuelven a cifrar al desbloquear. */
   private tokensVolatiles: Tokens | null = null;
+  private fallosPinAbierta = 0;
+  /** Al desbloquear, el servidor rechazó la sesión guardada (no por falta de red). */
+  sesionRechazada = false;
+  /** El servidor confirmó que la sesión guardada sirve. */
+  sesionAceptada = false;
 
   constructor(
     private readonly db: KuadraDB,
@@ -139,7 +160,7 @@ export class ServicioAcceso {
       const boveda = await abrirBoveda(registro, pin);
       if (registro.intentos_fallidos > 0) {
         boveda.registro = { ...registro, intentos_fallidos: 0 };
-        await this.db.sesion.put(boveda.registro);
+        await this.db.sesion.update('actual', { intentos_fallidos: 0 });
       }
       await this.activar(boveda);
       return boveda.registro;
@@ -150,7 +171,7 @@ export class ServicioAcceso {
         await this.borrarTodo();
         throw new ErrorDatosBorrados();
       }
-      await this.db.sesion.put({ ...registro, intentos_fallidos: intentos });
+      await this.db.sesion.update('actual', { intentos_fallidos: intentos });
       throw new ErrorPinConIntentos(MAX_INTENTOS_PIN - intentos);
     }
   }
@@ -167,17 +188,31 @@ export class ServicioAcceso {
     this.tokensVolatiles = null;
     this.boveda = boveda;
     this.sal = boveda.registro.sal;
+    this.fallosPinAbierta = 0;
     if (renovados) {
       boveda.tokens = renovados;
       this.escucharTokens();
       await this.guardarTokens(renovados);
     }
     this.escucharTokens();
+    await this.presentarSesion(boveda.tokens);
+  }
+
+  /**
+   * Entrega los tokens a la API. Nunca impide abrir la app: sin red se reintenta al sincronizar y
+   * una sesión rechazada solo se anota (`sesionRechazada`) para pedir que se reconecte.
+   */
+  private async presentarSesion(tokens: Tokens): Promise<boolean> {
+    this.sesionRechazada = false;
+    this.sesionAceptada = false;
     try {
-      await this.api.establecerSesion(boveda.tokens);
+      await this.api.establecerSesion(tokens);
+      this.sesionAceptada = true;
+      return true;
     } catch (err) {
-      // Sin red no se puede validar; se reintenta al sincronizar. Otro error = sesión inválida.
-      if (!(err instanceof ErrorApi) || err.estado !== 0) throw err;
+      if (!(err instanceof ErrorApi)) throw err;
+      this.sesionRechazada = SESION_RECHAZADA.includes(err.estado);
+      return false;
     }
   }
 
@@ -186,21 +221,142 @@ export class ServicioAcceso {
     this.cancelarOyente = this.api.alCambiarTokens((t) => void this.guardarTokens(t));
   }
 
+  /** Las escrituras del registro van una detrás de otra; un fallo no detiene las siguientes. */
+  private enCola<T>(tarea: () => Promise<T>): Promise<T> {
+    const hecho = this.cola.then(tarea);
+    this.cola = hecho.then(
+      () => undefined,
+      () => undefined,
+    );
+    return hecho;
+  }
+
+  /**
+   * Cambia solo estos campos del registro guardado, si sigue siendo la misma sesión. Es atómico:
+   * no pisa lo que otra pestaña haya escrito (p. ej. el PIN nuevo).
+   */
+  private async cambiarRegistro(
+    sal: string,
+    cambios: (actual: RegistroBoveda) => RegistroBoveda,
+  ): Promise<RegistroBoveda | null> {
+    return this.db.transaction('rw', this.db.sesion, async () => {
+      const actual = await this.registro();
+      if (!actual || actual.sal !== sal) return null;
+      const nuevo = cambios(actual);
+      await this.db.sesion.put(nuevo);
+      if (this.boveda?.registro.sal === sal) this.boveda.registro = nuevo;
+      return nuevo;
+    });
+  }
+
   /** Cifra y guarda tokens renovados. */
   guardarTokens(tokens: Tokens): Promise<void> {
-    this.cola = this.cola.then(async () => {
+    return this.enCola(async () => {
       const b = this.boveda;
       if (!b) {
         // Bloqueada: la llave no está en memoria; se guarda en RAM hasta el próximo desbloqueo.
         this.tokensVolatiles = tokens;
         return;
       }
-      const registro = await actualizarTokens(b.registro, b.dek, tokens);
-      b.registro = registro;
       b.tokens = tokens;
-      await this.db.sesion.put(registro);
+      const { iv_datos, datos } = await actualizarTokens(b.registro, b.dek, tokens);
+      await this.cambiarRegistro(b.registro.sal, (r) => ({ ...r, iv_datos, datos }));
     });
-    return this.cola;
+  }
+
+  // --------------------------------------------------------- PIN y reconexión
+  /** Cómo entra esta persona: con usuario y PIN, o con correo (su PIN es solo local). */
+  claseCuenta(): ClaseCuenta {
+    return claseCuenta((this.tokensVolatiles ?? this.boveda?.tokens)?.access_token);
+  }
+
+  /** ¿Este PIN abre el teléfono? No toca el contador del desbloqueo. */
+  async verificarPin(pin: string): Promise<boolean> {
+    const registro = await this.registro();
+    if (!registro) return false;
+    try {
+      (await abrirBoveda(registro, pin)).llaveLocal.fill(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** «Tu PIN actual» con la app abierta. `bloquear`: ya son demasiados errores. */
+  async comprobarPinActual(pin: string): Promise<'ok' | 'mal' | 'bloquear'> {
+    if (await this.verificarPin(pin)) {
+      this.fallosPinAbierta = 0;
+      return 'ok';
+    }
+    this.fallosPinAbierta += 1;
+    return this.fallosPinAbierta >= MAX_FALLOS_PIN_ABIERTA ? 'bloquear' : 'mal';
+  }
+
+  /** El teléfono pasa a abrirse con `pinNuevo`. Misma llave de datos: no se toca ningún registro. */
+  cambiarPinLocal(pinActual: string, pinNuevo: string): Promise<void> {
+    return this.enCola(async () => {
+      const registro = await this.registro();
+      if (!registro) throw new ErrorPinIncorrecto();
+      const n = await reenvolverConPin(registro, pinActual, pinNuevo);
+      const hecho = await this.cambiarRegistro(registro.sal, (r) => ({
+        ...r,
+        iv_dek: n.iv_dek,
+        dek_pin: n.dek_pin,
+        intentos_fallidos: 0,
+      }));
+      if (!hecho) throw new ErrorSesionExistente();
+    });
+  }
+
+  /**
+   * Abre una sesión nueva en el servidor para la persona de este teléfono, sin guardar nada
+   * todavía. Si la cuenta es de otra persona, la cierra y lanza ErrorPerfilDistinto.
+   */
+  async conectar(entrar: () => Promise<RespuestaAcceso>): Promise<RespuestaAcceso> {
+    const registro = await this.registro();
+    if (!registro) throw new ErrorPinIncorrecto();
+    // Sin oyente: los tokens nuevos no se guardan hasta saber de quién son.
+    this.cancelarOyente?.();
+    this.cancelarOyente = null;
+    try {
+      const respuesta = await entrar();
+      if (respuesta.perfil.id !== registro.perfil_id) {
+        await this.cerrarEnServidor();
+        throw new ErrorPerfilDistinto();
+      }
+      return respuesta;
+    } finally {
+      if (this.sal !== null) this.escucharTokens();
+    }
+  }
+
+  /** Guarda en la bóveda la sesión que abrió `conectar`. `inicio` no cambia. */
+  async adoptarSesion({ access_token, refresh_token, expires_at }: Tokens): Promise<void> {
+    this.sesionRechazada = false;
+    await this.guardarTokens({ access_token, refresh_token, expires_at });
+  }
+
+  /** Otra pestaña reconectó: toma sus tokens. Verdadero si eran nuevos y sirven. */
+  async releerTokens(): Promise<boolean> {
+    const b = this.boveda;
+    const registro = await this.registro();
+    if (!b || !registro || registro.sal !== b.registro.sal) return false;
+    const tokens = await leerTokens(registro, b.dek);
+    if (tokens.access_token === b.tokens.access_token) return false;
+    b.registro = registro;
+    b.tokens = tokens;
+    return this.presentarSesion(tokens);
+  }
+
+  /** ¿Cerraron las sesiones de esta persona después de entrar aquí? Si no se sabe, falso. */
+  async sesionRevocada(): Promise<boolean> {
+    const registro = await this.registro();
+    if (!registro) return false;
+    try {
+      return await this.api.sesionRevocada(registro.perfil_id, registro.inicio);
+    } catch {
+      return false;
+    }
   }
 
   /** Bloqueo: olvida las llaves en memoria. Los datos locales siguen cifrados en el teléfono. */
@@ -223,6 +379,8 @@ export class ServicioAcceso {
     this.cancelarOyente = null;
     this.tokensVolatiles = null;
     this.sal = null;
+    this.sesionRechazada = false;
+    this.fallosPinAbierta = 0;
     this.bloquear();
   }
 
@@ -251,21 +409,27 @@ export class ServicioAcceso {
     if (!registro) return false;
     const r = await registrarBiometria(registro.usuario);
     if (!r) return false;
-    const nuevo = await envolverConPrf(registro, pin, r.prf, {
-      id_credencial: r.id_credencial,
-      sal_prf: r.sal_prf,
+    return this.enCola(async () => {
+      // Pedir la huella tarda: se envuelve sobre lo que haya guardado ahora.
+      const actual = await this.registro();
+      if (!actual || actual.sal !== registro.sal) return false;
+      const { bio } = await envolverConPrf(actual, pin, r.prf, {
+        id_credencial: r.id_credencial,
+        sal_prf: r.sal_prf,
+      });
+      return (await this.cambiarRegistro(actual.sal, (x) => ({ ...x, bio }))) !== null;
     });
-    await this.db.sesion.put(nuevo);
-    if (this.boveda) this.boveda.registro = nuevo;
-    return true;
   }
 
-  async desactivarBiometria(): Promise<void> {
-    const registro = await this.registro();
-    if (!registro?.bio) return;
-    const { bio: _bio, ...resto } = registro;
-    void _bio;
-    await this.db.sesion.put(resto as RegistroBoveda);
+  desactivarBiometria(): Promise<void> {
+    return this.enCola(async () => {
+      const registro = await this.registro();
+      if (!registro?.bio) return;
+      await this.cambiarRegistro(registro.sal, ({ bio: _bio, ...resto }) => {
+        void _bio;
+        return resto as RegistroBoveda;
+      });
+    });
   }
 
   async tieneBiometria(): Promise<boolean> {

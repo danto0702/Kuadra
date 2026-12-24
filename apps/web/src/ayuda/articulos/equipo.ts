@@ -211,7 +211,8 @@ export const EQUIPO: Articulo[] = [
     ],
     respuesta: [
       'En «Personas» toca «Gestionar». Puedes cambiar rol, topes y PIN, o usar «Desactivar persona». Sus registros se conservan.',
-      'El PIN y las sesiones de otro administrador solo los cambia esa persona.',
+      'Si le cambias el PIN, su teléfono le pedirá ese PIN para volver a conectarse. No pierde lo que tenga sin enviar.',
+      'Tu propio PIN se cambia en «Más», con «Cambiar mi PIN». El PIN y las sesiones de otro administrador solo los cambia esa persona.',
     ],
     roles: ['admin'],
     ir: { ruta: '/configuracion/personas', texto: 'Ir a Personas' },
@@ -230,6 +231,7 @@ export const EQUIPO: Articulo[] = [
     ],
     respuesta: [
       'Avisa de inmediato al administrador. En «Personas», «Gestionar», puede tocar «Cerrar sesiones (celular perdido)» y cambiar el PIN.',
+      'Cambiar solo el PIN no borra ese teléfono: para eso hay que cerrar las sesiones.',
       'El teléfono borra sus datos cuando vuelva a tener señal. Mientras tanto están cifrados.',
     ],
     roles: ['admin', 'supervisor', 'cobrador'],

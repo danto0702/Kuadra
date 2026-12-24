@@ -12,6 +12,7 @@ import { e2eBienvenida, e2eDemo } from './bienvenida.mjs';
 import { e2eCaja } from './caja.mjs';
 import { e2eConfiguracion } from './configuracion.mjs';
 import { e2eMapa } from './mapa.mjs';
+import { e2ePin } from './pin.mjs';
 import { e2ePlan } from './plan.mjs';
 import { e2eReportes } from './reportes.mjs';
 import { e2eSoporte } from './soporte.mjs';
@@ -486,6 +487,7 @@ try {
   await e2eConfiguracion(navegador, ok, sinDesbordamiento);
   await e2ePlan(navegador, ok, sinDesbordamiento);
   await e2eSoporte(navegador, ok, sinDesbordamiento);
+  await e2ePin(navegador, ok, sinDesbordamiento);
   await e2eBienvenida(navegador, ok, sinDesbordamiento);
   await e2eDemo(navegador, ok, sinDesbordamiento);
   await e2eAyuda(navegador, ok, sinDesbordamiento);

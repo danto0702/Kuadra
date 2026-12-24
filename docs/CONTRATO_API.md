@@ -20,7 +20,11 @@ La sesión resultante se refresca con el cliente normal de Supabase (`refresh_to
 - `{ "accion": "crear", "org_id", "usuario", "nombre", "telefono?", "rol": "cobrador|supervisor|bodeguero|admin", "pin" }` → `{ "perfil_id", "existente" }`. Si el usuario ya existe (otra org), solo agrega la membresía (el PIN y el nombre no cambian) y `existente` es `true`; si se creó, `false`. No se devuelve ningún otro dato de la persona.
 - `{ "accion": "cambiar_pin", "org_id", "perfil_id", "pin" }` admin de una org donde la persona es miembro; o la propia persona con `{ "accion": "cambiar_pin", "pin_actual", "pin" }`.
 - `{ "accion": "cerrar_sesiones", "org_id", "perfil_id" }` → revoca refresh tokens (pérdida o robo del celular).
+- Todo cambio de PIN cambia la contraseña en Auth, y Auth cierra **todas** las sesiones de la persona (incluida la que lo pidió). El cambio propio con `pin_actual` errado responde 401 `credenciales` (cuenta para el bloqueo: 423/429); sesión no válida, 401 `no_autenticado`.
 - En solo lectura, `crear` responde 402 `{ "error": "suscripcion_vencida", "mensaje" }` sin crear cuentas. Cambiar PIN y cerrar sesiones siguen funcionando.
+
+### RPC `kuadra.sesion_revocada(p_perfil_id uuid, p_inicio timestamptz)` → boolean (migración `20261224001500`)
+`true` solo si `perfiles.sesiones_revocadas_en > p_inicio`; `false` si no existe el perfil o falta un parámetro. La puede llamar `anon` (solo cabecera `apikey`, sin JWT): es la única función del schema a su alcance, sin tablas ni vistas. La app la usa cuando su sesión ya no sirve, para decidir si borra (`true`) o conserva y pide reconectar. Mientras no esté aplicada (404), la app conserva.
 
 ### RPC `kuadra.crear_organizacion(p_nombre text, p_usuario text, p_nombre_persona text)` → uuid
 Desde la etapa 8 **no está disponible para `authenticated`** (solo `service_role` y uso interno). Las empresas se crean activando una solicitud (ver la etapa 8).

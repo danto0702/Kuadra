@@ -133,7 +133,8 @@ export function mensajeReporte(err: unknown): string {
     if (err.estado === 0) return 'No hay señal. Inténtalo de nuevo cuando tengas conexión.';
     if (err.codigo === '42501') return 'No tienes permiso para ver esta información.';
     if (err.codigo === '22023') return 'Revisa las fechas: el rango es de 1 a 366 días.';
-    if (err.noAutorizado) return 'Tu sesión venció. Vuelve a ingresar.';
+    if (err.noAutorizado)
+      return 'Tu cuenta se desconectó. Toca «Reconectar» en el aviso de arriba.';
   }
   return 'No pudimos traer la información. Inténtalo de nuevo en un momento.';
 }

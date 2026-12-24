@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useApp } from '../../app/contexto';
 import type { CambiosMembresia, Persona } from '../../datos/admin';
 import { mensajeServidor } from '../../datos/errores';
@@ -207,7 +208,6 @@ function HojaPersona({ persona: p, onCerrar }: { persona: Persona; onCerrar(): v
   const [rol, setRol] = useState<Rol>(p.rol);
   const [gasto, setGasto] = useState(p.tope_gasto_diario?.toString() ?? '');
   const [credito, setCredito] = useState(p.tope_credito?.toString() ?? '');
-  const [pinActual, setPinActual] = useState('');
   const [pin, setPin] = useState('');
   const [cerrarAlDesactivar, setCerrar] = useState(true);
   const [confirmando, setConfirmando] = useState<'activo' | 'sesiones' | null>(null);
@@ -255,22 +255,20 @@ function HojaPersona({ persona: p, onCerrar }: { persona: Persona; onCerrar(): v
 
   function cambiarPin(e: FormEvent) {
     e.preventDefault();
-    if (!RE_PIN.test(pin) || (soyYo && !RE_PIN.test(pinActual))) {
+    if (!RE_PIN.test(pin)) {
       setErrorPin('El PIN tiene 6 dígitos.');
       return;
     }
     setErrorPin(undefined);
     void hacer(async () => {
-      await api.admin.usuarios(
-        soyYo
-          ? { accion: 'cambiar_pin', pin_actual: pinActual, pin }
-          : { accion: 'cambiar_pin', org_id: orgId, perfil_id: p.perfil_id, pin },
-      );
+      await api.admin.usuarios({
+        accion: 'cambiar_pin',
+        org_id: orgId,
+        perfil_id: p.perfil_id,
+        pin,
+      });
       setPin('');
-      setPinActual('');
-      return soyYo
-        ? 'PIN cambiado. Este equipo se sigue desbloqueando con el anterior hasta que cierres sesión en "Más".'
-        : 'PIN cambiado.';
+      return 'PIN cambiado.';
     });
   }
 
@@ -332,26 +330,23 @@ function HojaPersona({ persona: p, onCerrar }: { persona: Persona; onCerrar(): v
       </form>
       <AvisoError texto={error} />
 
-      {otroAdmin ? (
+      {soyYo ? (
+        <div className="config__bloque">
+          <Link to="/mas" className="boton boton--secundario">
+            Cambiar mi PIN
+          </Link>
+          <p className="pagina__apoyo">Se hace en «Más», en «Seguridad».</p>
+        </div>
+      ) : otroAdmin ? (
         <p className="pagina__apoyo">
           El PIN y las sesiones de otro administrador solo los cambia esa persona.
         </p>
       ) : (
         <form className="formulario config__bloque" onSubmit={cambiarPin} noValidate>
           <h3>Cambiar PIN</h3>
-          {soyYo ? (
-            <CampoTexto
-              etiqueta="Tu PIN actual"
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              autoComplete="current-password"
-              value={pinActual}
-              onChange={(e) => setPinActual(soloDigitos(e.target.value))}
-            />
-          ) : null}
           <CampoTexto
             etiqueta="PIN nuevo de 6 dígitos"
+            ayuda="Su teléfono le pedirá este PIN para volver a conectarse. No pierde lo que tenga sin enviar."
             type="password"
             inputMode="numeric"
             maxLength={6}

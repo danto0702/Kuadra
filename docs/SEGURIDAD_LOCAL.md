@@ -27,6 +27,24 @@ Todas las tablas de la base local (IndexedDB) salvo `sesion`: clientes, crédito
 
 La caché de consultas de Dexie queda por debajo del cifrado y solo guarda filas cifradas.
 
+## Cambiar el PIN
+
+Más → Seguridad → «Cambiar mi PIN» (`seguridad/reconexion.ts`). El PIN actual se comprueba abriendo la bóveda; al tercer error la app se bloquea y manda el contador del desbloqueo. El nuevo no puede ser el actual, seis dígitos iguales ni una secuencia. El cambio local (`reenvolverConPin`) vuelve a envolver la misma llave de datos: sal, tokens, huella y base local no cambian.
+
+- **Cuenta de correo** (según el claim `email` del token guardado; si no se puede leer, se trata como de usuario): el PIN es solo del equipo, funciona sin señal y no se llama al servidor.
+- **Cuenta de usuario** (necesita señal): se intenta enviar lo pendiente; `kuadra-usuarios` `cambiar_pin` cambia la cuenta y cierra todas sus sesiones; después, en este orden, se reenvuelve la llave con el PIN nuevo, se entra con `kuadra-acceso` y se guardan los tokens. Si la respuesta del cambio se pierde, se prueba a entrar con el PIN nuevo; si no hay red, el teléfono conserva el PIN anterior. Siempre abre con un PIN que la persona conoce.
+
+El PIN nunca se escribe en consola, en la base ni en la dirección.
+
+## Sesión muerta: reconectar sin perder datos
+
+Cambiar el PIN o la contraseña cierra en Auth todas las sesiones. Una sesión está muerta solo si el servidor la rechaza de forma definitiva (400, 401 o 403); sin red, 429 o 5xx no dicen nada. Con la sesión muerta se pregunta `kuadra.sesion_revocada` con la clave publicable:
+
+- `true` (cerraron las sesiones, p. ej. celular perdido): se borra todo lo local.
+- `false`, o no se puede saber: se conserva todo y la app pide **reconectar**. Se abre con PIN o huella y se trabaja igual que sin señal; la cola, las fotos y las decisiones esperan sin gastar intentos. Al reconectar, el perfil debe ser el mismo; `inicio` no cambia.
+
+El estado vive en memoria: tras recargar o desbloquear se vuelve a deducir. La marca `sesiones_revocadas_en` que trae `descargar_ruta` sigue borrando. Un teléfono al que solo le cambiaron el PIN **no** se borra: para eso están «Cerrar sesiones».
+
 ## Límites
 
 - **Un PIN de 6 dígitos se puede adivinar por fuerza bruta** si alguien copia los archivos del teléfono: hay un millón de combinaciones y PBKDF2 solo lo encarece. El borrado tras 5 intentos solo aplica dentro de la app.

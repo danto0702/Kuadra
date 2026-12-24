@@ -12,6 +12,7 @@ import type { ApiPlataforma } from './plataforma';
 import type { CreditoDemo } from './creditosDemo';
 import { SoporteDemo } from './soporteDemo';
 import type { DatosSoporteDemo } from './soporteDemo';
+import { DOMINIO_USUARIOS } from '../seguridad/cuenta';
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import { hoyISO, relojSistema } from './reloj';
@@ -93,6 +94,15 @@ const RPC_QUE_REGISTRAN = new Set([
 
 type Fila = Record<string, unknown>;
 
+/** El correo que viaja en un token simulado. */
+function emailDe(token: string): string {
+  try {
+    return (JSON.parse(atob(token.split('.')[1] ?? '')) as { email: string }).email;
+  } catch {
+    return '';
+  }
+}
+
 const idDet = (tipo: string, n: number) => `${tipo}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export const ID_ORG = idDet('0000a001', 1);
@@ -171,6 +181,12 @@ export class ApiSimulada implements ApiKuadra {
   private readonly cantidadRutas: number;
   private token: string | null = null;
   private revocadaEn: string | null = null;
+  /** PIN de la cuenta de usuario en el «servidor» (no el del teléfono). */
+  private pinCuenta = PIN_DEMO;
+  /** Los tokens con número hasta este ya no sirven (cambio de PIN o sesiones cerradas). */
+  private muertosHasta = 0;
+  /** Para pruebas: como un teléfono sin señal. */
+  sinRed = false;
   private fallosPendientes: number[] = [];
   private contadorTokens = 0;
   private intentosFallidos = 0;
@@ -254,6 +270,7 @@ export class ApiSimulada implements ApiKuadra {
       caja: this.caja,
       clientes: this.clientes,
       creditos: this.creditos,
+      cambiarPinPropio: (actual, nuevo) => this.cambiarPinPropio(actual, nuevo),
       exigirVigente: () => this.suscripcion.exigirVigente(),
       exigirCupoRuta: () => this.suscripcion.exigirCupoRuta(),
     });
@@ -935,9 +952,41 @@ export class ApiSimulada implements ApiKuadra {
     this.fallosPendientes = Array.from({ length: n }, () => estado);
   }
 
-  /** Revoca la sesión: toda llamada siguiente responde 401 y el perfil trae sesiones_revocadas_en. */
+  /** Cierra las sesiones (celular perdido): mueren y el perfil trae sesiones_revocadas_en. */
   revocarSesion(): void {
     this.revocadaEn = new Date(this.reloj.ahora()).toISOString();
+    this.muertosHasta = this.contadorTokens;
+  }
+
+  /** El administrador pone otro PIN: mueren las sesiones, sin marcarlas como revocadas. */
+  administradorCambiaPin(pin: string): void {
+    this.pinCuenta = pin;
+    this.muertosHasta = this.contadorTokens;
+    this.intentosFallidos = 0;
+  }
+
+  private cambiarPinPropio(actual: string, nuevo: string): void {
+    if (this.intentosFallidos >= 5) {
+      throw new ErrorApi(423, 'Acceso bloqueado temporalmente', 'bloqueado');
+    }
+    if (actual !== this.pinCuenta) {
+      this.intentosFallidos += 1;
+      throw new ErrorApi(401, 'El PIN actual es incorrecto.', 'credenciales');
+    }
+    this.administradorCambiaPin(nuevo);
+  }
+
+  private muerto(token: string): boolean {
+    return Number(/^sim-a-(\d+)/.exec(token)?.[1] ?? Infinity) <= this.muertosHasta;
+  }
+
+  private exigirRed(): void {
+    if (this.sinRed) throw new ErrorApi(0, 'Sin conexión (simulada)');
+  }
+
+  async sesionRevocada(perfilId: string, inicio: string): Promise<boolean> {
+    this.exigirRed();
+    return perfilId === ID_PERFIL && !!this.revocadaEn && this.revocadaEn > inicio;
   }
 
   /** Cuántas veces llegó una fila (tabla + id). */
@@ -964,8 +1013,9 @@ export class ApiSimulada implements ApiKuadra {
   // ------------------------------------------------------------------ interno
   private async pasar(): Promise<void> {
     if (this.latenciaMs > 0) await new Promise((r) => setTimeout(r, this.latenciaMs));
+    this.exigirRed();
     if (!this.token) throw new ErrorApi(401, 'No autenticado');
-    if (this.revocadaEn) throw new ErrorApi(401, 'Sesión revocada');
+    if (this.muerto(this.token)) throw new ErrorApi(401, 'Sesión cerrada');
     const fallo = this.fallosPendientes.shift();
     if (fallo !== undefined) {
       throw new ErrorApi(fallo, fallo === 0 ? 'Sin conexión (simulada)' : 'Falla simulada');
@@ -975,6 +1025,7 @@ export class ApiSimulada implements ApiKuadra {
   // --------------------------------------------------------------- ApiKuadra
   async acceso(usuario: string, pin: string): Promise<RespuestaAcceso> {
     if (this.latenciaMs > 0) await new Promise((r) => setTimeout(r, this.latenciaMs));
+    this.exigirRed();
     if (this.fallosPendientes.length) {
       const e = this.fallosPendientes.shift() ?? 0;
       throw new ErrorApi(e, 'Falla simulada');
@@ -984,12 +1035,12 @@ export class ApiSimulada implements ApiKuadra {
         hasta: new Date(this.reloj.ahora() + 15 * 60_000).toISOString(),
       });
     }
-    if (usuario !== USUARIO_DEMO || pin !== PIN_DEMO) {
+    if (usuario !== USUARIO_DEMO || pin !== this.pinCuenta) {
       this.intentosFallidos += 1;
       throw new ErrorApi(401, 'credenciales', 'credenciales');
     }
     this.intentosFallidos = 0;
-    const t = this.nuevosTokens();
+    const t = this.nuevosTokens(`u-${ID_PERFIL}@${DOMINIO_USUARIOS}`);
     this.token = t.access_token;
     return {
       ...t,
@@ -998,10 +1049,11 @@ export class ApiSimulada implements ApiKuadra {
   }
 
   async accesoCorreo(correo: string, contrasena: string): Promise<RespuestaAcceso> {
+    this.exigirRed();
     if (correo.trim().toLowerCase() !== CORREO_DEMO || contrasena !== CONTRASENA_DEMO) {
       throw new ErrorApi(401, 'credenciales', 'credenciales');
     }
-    const t = this.nuevosTokens();
+    const t = this.nuevosTokens(CORREO_DEMO);
     this.token = t.access_token;
     return {
       ...t,
@@ -1021,17 +1073,20 @@ export class ApiSimulada implements ApiKuadra {
     return typeof a === 'string' ? a : URL.createObjectURL(a);
   }
 
-  private nuevosTokens(): Tokens {
+  /** Como un JWT: el claim `email` distingue la clase de cuenta. */
+  private nuevosTokens(email: string): Tokens {
     this.contadorTokens += 1;
     return {
-      access_token: `sim-a-${this.contadorTokens}`,
+      access_token: `sim-a-${this.contadorTokens}.${btoa(JSON.stringify({ email }))}.sim`,
       refresh_token: `sim-r-${this.contadorTokens}`,
       expires_at: Math.floor(this.reloj.ahora() / 1000) + 3600,
     };
   }
 
   async establecerSesion(tokens: Tokens): Promise<void> {
+    this.exigirRed();
     if (!tokens.access_token.startsWith('sim-')) throw new ErrorApi(401, 'Sesión inválida');
+    if (this.muerto(tokens.access_token)) throw new ErrorApi(400, 'Auth session missing');
     this.token = tokens.access_token;
   }
 
@@ -1041,8 +1096,9 @@ export class ApiSimulada implements ApiKuadra {
   }
 
   async refrescarSesion(): Promise<Tokens | null> {
-    if (!this.token || this.revocadaEn) return null;
-    const t = this.nuevosTokens();
+    this.exigirRed();
+    if (!this.token || this.muerto(this.token)) return null;
+    const t = this.nuevosTokens(emailDe(this.token));
     this.token = t.access_token;
     this.oyentes.forEach((cb) => cb(t));
     return t;

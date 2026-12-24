@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -28,6 +29,8 @@ import type {
 } from '../datos/tipos';
 import type { Entorno as EntornoDatos } from '../datos/operaciones';
 import { ErrorDatosBorrados, ServicioAcceso, VERSION_TERMINOS } from '../seguridad/acceso';
+import { cambiarPin, reconectar } from '../seguridad/reconexion';
+import type { Credenciales, ResultadoCambio, ResultadoReconexion } from '../seguridad/reconexion';
 import { olvidarTutoriales } from '../componentes/tutorial/vistos';
 import { desactivarDemo } from './entorno';
 import { olvidarPerfil } from './perfiles';
@@ -78,6 +81,14 @@ interface ValorApp {
   /** Tras cambiar rutas o reglas: actualiza la ruta elegida y vuelve a descargarla. */
   refrescarContexto(): Promise<void>;
   bloquear(): void;
+  /** Cambia el PIN propio (en la cuenta de usuario, también en el servidor). */
+  cambiarMiPin(datos: {
+    actual: string;
+    nuevo: string;
+    pinCuenta?: string;
+  }): Promise<ResultadoCambio>;
+  /** Vuelve a abrir la sesión en el servidor sin tocar los datos del teléfono. */
+  reconectarCuenta(credenciales: Credenciales): Promise<ResultadoReconexion>;
   /** Cancela el cambio de ruta y vuelve a la ruta actual. */
   volver(): void;
   cerrarYBorrar(): Promise<void>;
@@ -161,6 +172,7 @@ export function ProveedorApp({
         db,
         api,
         alSesionInvalida: () => invalidarRef.current(),
+        revocada: () => acceso.sesionRevocada(),
         inicioSesion: () => acceso.inicioSesion(),
       }),
     [db, api, acceso],
@@ -168,7 +180,14 @@ export function ProveedorApp({
 
   const entorno = useMemo<EntornoDatos>(() => ({ db }), [db]);
   const cola = useMemo(
-    () => new ColaDecisiones({ db, api, alRechazar: () => void sync.refrescar() }),
+    () =>
+      new ColaDecisiones({
+        db,
+        api,
+        alRechazar: () => void sync.refrescar(),
+        detenida: () => sync.detenida,
+        alSesionMuerta: () => void sync.sesionMuerta(),
+      }),
     [db, api, sync],
   );
   const pendienteCorreo = useRef<RespuestaAcceso | null>(null);
@@ -178,6 +197,7 @@ export function ProveedorApp({
       // Primero se desmonta lo que lee datos; luego se suelta la llave y se borra.
       flushSync(() => setFase('iniciando'));
       await acceso.borrarTodo();
+      sync.conectado();
       if (!demo) olvidarPerfil();
       setContexto(null);
       setPerfil(null);
@@ -185,7 +205,7 @@ export function ProveedorApp({
       setAviso(mensaje);
       setFase('acceso');
     },
-    [acceso, demo],
+    [acceso, demo, sync],
   );
 
   useEffect(() => {
@@ -199,7 +219,15 @@ export function ProveedorApp({
   // Otra pestaña cerró o cambió la sesión: esta suelta la suya y arranca con lo que haya guardado.
   useEffect(() => {
     const revisar = async () => {
-      if (await acceso.sigueVigente()) return;
+      if (await acceso.sigueVigente()) {
+        // Otra pestaña reconectó la cuenta: esta toma la sesión nueva.
+        if (sync.reconectar && (await acceso.releerTokens())) {
+          sync.conectado();
+          await sync.sincronizar({ forzar: true, descargar: true });
+        }
+        return;
+      }
+      sync.conectado();
       flushSync(() => setFase('iniciando'));
       acceso.olvidar();
       setContexto(null);
@@ -210,7 +238,7 @@ export function ProveedorApp({
     };
     const sub = liveQuery(() => db.sesion.get('actual')).subscribe(() => void revisar());
     return () => sub.unsubscribe();
-  }, [db, acceso]);
+  }, [db, acceso, sync]);
 
   /** Lo que diga el servidor sobre el plan de la empresa en uso queda en el teléfono. */
   const anotarPlan = useCallback(
@@ -230,9 +258,12 @@ export function ProveedorApp({
       return lista;
     } catch (err) {
       if (err instanceof ErrorApi && err.noAutorizado) {
-        const t = await api.refrescarSesion().catch(() => null);
+        // Sin red o con el servidor caído no se sabe si la sesión murió: se lanza el error.
+        const t = await api.refrescarSesion().catch(() => {
+          throw err;
+        });
         if (!t) {
-          invalidarRef.current();
+          await sync.sesionMuerta();
           return [];
         }
         const lista = await api.mis_contextos();
@@ -242,7 +273,7 @@ export function ProveedorApp({
       }
       throw err;
     }
-  }, [api, anotarPlan]);
+  }, [api, anotarPlan, sync]);
 
   const elegir = useCallback(
     async (org: ContextoOrg, ruta: RutaResumen) => {
@@ -445,32 +476,83 @@ export function ProveedorApp({
     setFase('acceso');
   }, [api]);
 
+  /** Tras desbloquear: la sesión guardada pudo dejar de servir mientras tanto. */
+  const revisarSesion = useCallback(async () => {
+    if (acceso.sesionRechazada) await sync.sesionMuerta();
+    else if (acceso.sesionAceptada) sync.conectado();
+  }, [acceso, sync]);
+
   const desbloquear = useCallback(
     async (pin: string) => {
       try {
         const reg = await acceso.desbloquear(pin);
+        await revisarSesion();
+        // Si la revocaron, ya se borró todo.
+        if (!acceso.desbloqueada) return;
         await entrarAlContexto(reg);
       } catch (err) {
         if (err instanceof ErrorDatosBorrados) {
           await borrarYVolver(err.message);
           return;
         }
-        if (err instanceof ErrorApi && err.noAutorizado) {
-          invalidarRef.current();
-          return;
-        }
         throw err;
       }
     },
-    [acceso, entrarAlContexto, borrarYVolver],
+    [acceso, entrarAlContexto, borrarYVolver, revisarSesion],
   );
 
   const desbloquearConBiometria = useCallback(async () => {
     const reg = await acceso.desbloquearConBiometria();
     if (!reg) return false;
-    await entrarAlContexto(reg);
+    await revisarSesion();
+    if (acceso.desbloqueada) await entrarAlContexto(reg);
     return true;
-  }, [acceso, entrarAlContexto]);
+  }, [acceso, entrarAlContexto, revisarSesion]);
+
+  const cambiarMiPin = useCallback(
+    async (datos: { actual: string; nuevo: string; pinCuenta?: string }) => {
+      const deUsuario = acceso.claseCuenta() === 'usuario';
+      // El cambio cierra las sesiones: antes se intenta enviar lo pendiente, sin exigirlo.
+      if (deUsuario && (await haySinSubir(db))) {
+        await sync.sincronizar({ forzar: true }).catch(() => undefined);
+      }
+      const reanudar = await sync.suspender();
+      let resultado: ResultadoCambio;
+      try {
+        resultado = await cambiarPin({ acceso, api }, datos);
+      } finally {
+        reanudar();
+      }
+      if (resultado.tipo === 'sesion') await sync.sesionMuerta();
+      else if (resultado.tipo === 'ok' && deUsuario) {
+        if (resultado.conectado) sync.conectado();
+        else await sync.sesionMuerta();
+        void sync.sincronizar({ forzar: true, descargar: true });
+      }
+      return resultado;
+    },
+    [acceso, api, db, sync],
+  );
+
+  const reconectarCuenta = useCallback(
+    async (credenciales: Credenciales) => {
+      const reanudar = await sync.suspender();
+      let resultado: ResultadoReconexion;
+      try {
+        resultado = await reconectar({ acceso, api }, credenciales);
+      } finally {
+        reanudar();
+      }
+      if (resultado.tipo === 'revocada') invalidarRef.current();
+      else if (resultado.tipo === 'ok') {
+        sync.conectado();
+        void sync.sincronizar({ forzar: true, descargar: true });
+        void cargarOpciones().catch(() => undefined);
+      }
+      return resultado;
+    },
+    [acceso, api, sync, cargarOpciones],
+  );
 
   const bloquear = useCallback(() => {
     setFase((f) => (f === 'lista' || f === 'elegir' ? 'bloqueada' : f));
@@ -565,6 +647,8 @@ export function ProveedorApp({
     entrarSinRuta,
     refrescarContexto,
     bloquear,
+    cambiarMiPin,
+    reconectarCuenta,
     volver: () => {
       if (contexto) setFase('lista');
     },
@@ -574,6 +658,14 @@ export function ProveedorApp({
 }
 
 // ------------------------------------------------------------- lecturas vivas
+/** La sesión con el servidor murió y hay que volver a conectarla. */
+export function useReconectar(): boolean {
+  const { sync } = useApp();
+  return useSyncExternalStore(
+    useCallback((avisar: () => void) => sync.suscribir(avisar), [sync]),
+    () => sync.reconectar,
+  );
+}
 export function useOrg(): Organizacion | undefined {
   const { db } = useApp();
   return useLiveQuery(() => db.leerMeta<Organizacion>('org'), [db]);

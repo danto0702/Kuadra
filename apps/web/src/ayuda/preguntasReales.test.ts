@@ -15,6 +15,8 @@ describe('Pascalbot con la ayuda real', () => {
     ['no tengo datos en el celular', 'cobrador', 'sin-senal'],
     ['como entrego la plata', 'cobrador', 'entrega-parcial'],
     ['se me olvido la clave', 'cobrador', 'olvide-pin-equipo'],
+    ['quiero cambiar mi clave', 'cobrador', 'cambiar-mi-pin'],
+    ['me cambiaron el pin y no envia', 'cobrador', 'reconectar-cuenta'],
     ['el cliente no estaba', 'cobrador', 'registrar-novedad'],
     ['pagó por nequi', 'cobrador', 'cobrar-digital'],
     ['me pagaron de mas', 'cobrador', 'abono-parcial'],

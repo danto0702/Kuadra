@@ -30,6 +30,8 @@ Estado: **etapas 1, 2B y 3A** (migraciones hasta la 20261220000540 desplegadas; 
 | `20261222001300_kuadra_pagos_en_linea.sql`     | Pago en línea con Wompi: intentos, confirmación única y lista por revisar.                                                                                                                                                                     |
 | `20261223001400_kuadra_soporte.sql`            | Acceso temporal de soporte: autorizar, ingreso registrado y consulta de solo lectura (`soporte_ver`).                                                                                                                                          |
 
+`20261224001500_kuadra_sesion_revocada.sql`: `sesion_revocada`, para que un teléfono con la sesión muerta sepa si debe borrar; da `USAGE` del schema a `anon` sin exponer nada más. Pruebas en `tests/kuadra_test_sesion.sql` (base `kuadra_test10`). Pendiente de aplicar.
+
 `20261222000700_kuadra_verificacion.sql` (etapa 4): bandeja de verificación, `registrar_pago_oficina`, `novedades_ruta`, `descargar_ruta` ampliada, bucket `kuadra-comprobantes` y sus dos políticas en `storage.objects`. Contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa4.sql` (base `kuadra_test4`).
 
 `20261222001000_kuadra_reportes.sql` (etapa 7): `reporte_indicadores`, `exportar_datos`, `estado_cuenta` y sus índices. Definiciones en `docs/REPORTES.md`, contrato en `docs/CONTRATO_API.md`; pruebas en `tests/kuadra_test_etapa7.sql` (base `kuadra_test7`).

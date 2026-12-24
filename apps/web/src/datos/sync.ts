@@ -39,8 +39,10 @@ export interface ResultadoSync {
   descargado: boolean;
   /** La suscripción venció: la cola se conserva y espera. */
   pausada: boolean;
-  /** La sesión ya no es válida (401 tras refrescar o perfil revocado): hay que borrar datos. */
+  /** Cerraron las sesiones de esta persona: hay que borrar datos. */
   sesionInvalida: boolean;
+  /** La sesión murió sin estar revocada: todo se conserva hasta que la persona reconecte. */
+  reconectar: boolean;
 }
 
 export interface OpcionesSync {
@@ -49,6 +51,11 @@ export interface OpcionesSync {
   reloj?: Reloj;
   /** Se llama cuando la sesión quedó revocada. */
   alSesionInvalida?: () => void;
+  /**
+   * Con la sesión muerta: ¿la cerraron a propósito? Solo un «sí» borra; sin respuesta (o sin esta
+   * opción) se conserva todo.
+   */
+  revocada?: () => Promise<boolean>;
   /** Inicio de la sesión local (ISO), para comparar con `sesiones_revocadas_en`. */
   inicioSesion?: () => Promise<string | undefined>;
   enLinea?: () => boolean;
@@ -75,6 +82,9 @@ export class Sincronizador {
   private enVuelo: Promise<ResultadoSync> | null = null;
   private readonly oyentes = new Set<() => void>();
   estado: EstadoSync = 'inactivo';
+  /** La sesión murió: nada se envía hasta reconectar. Se deduce de nuevo tras recargar. */
+  reconectar = false;
+  private suspendido = false;
 
   constructor(private readonly op: OpcionesSync) {
     this.db = op.db;
@@ -89,7 +99,47 @@ export class Sincronizador {
 
   private poner(e: EstadoSync) {
     this.estado = e;
+    this.avisar();
+  }
+
+  private avisar() {
     this.oyentes.forEach((cb) => cb());
+  }
+
+  /** No hay que enviar nada: falta reconectar o se está cambiando el PIN. */
+  get detenida(): boolean {
+    return this.reconectar || this.suspendido;
+  }
+
+  private ponerReconectar(v: boolean) {
+    if (this.reconectar === v) return;
+    this.reconectar = v;
+    this.avisar();
+  }
+
+  /** Hay una sesión nueva (o ya no hay ninguna guardada). */
+  conectado(): void {
+    this.ponerReconectar(false);
+  }
+
+  /** La sesión murió: solo se borra si el servidor confirma que la revocaron. */
+  async sesionMuerta(): Promise<'revocada' | 'reconectar'> {
+    if (await this.op.revocada?.()) {
+      this.poner('error');
+      this.op.alSesionInvalida?.();
+      return 'revocada';
+    }
+    this.ponerReconectar(true);
+    return 'reconectar';
+  }
+
+  /** Detiene la sincronización y espera la que esté en curso. Devuelve cómo reanudarla. */
+  async suspender(): Promise<() => void> {
+    this.suspendido = true;
+    await this.enVuelo?.catch(() => undefined);
+    return () => {
+      this.suspendido = false;
+    };
   }
 
   private enLinea(): boolean {
@@ -126,9 +176,16 @@ export class Sincronizador {
       descargado: false,
       pausada: false,
       sesionInvalida: false,
+      reconectar: false,
     };
+    if (this.suspendido) return r;
     if (!this.enLinea()) {
       this.poner('sin_conexion');
+      return r;
+    }
+    if (this.reconectar) {
+      // No se reintenta la cola: solo se pregunta si entretanto revocaron la sesión.
+      await this.muerta(r);
       return r;
     }
     this.poner('sincronizando');
@@ -136,31 +193,33 @@ export class Sincronizador {
       // Con la cola en pausa primero se pregunta si el plan ya se reactivó.
       if (await colaPausada(this.db)) {
         await this.descargar(r);
-        if (r.sesionInvalida) return r;
+        if (r.sesionInvalida || r.reconectar) return r;
         if (await colaPausada(this.db)) {
           r.pausada = true;
           this.poner('inactivo');
-          await this.fase2Imagenes(opc.forzar ?? false);
+          await this.fase2Imagenes(opc.forzar ?? false, r);
           return r;
         }
       }
       const reintentosMapa = await this.subirCola(opc.forzar ?? false, r);
-      if (r.sesionInvalida) return r;
+      if (r.sesionInvalida || r.reconectar) return r;
       // Si algo falló por red/5xx no se descarga: el estado local sigue siendo el más fresco.
       // Lo del mapa no cuenta: la descarga conserva lo que siga pendiente.
       const cambio = r.subidos > 0 || r.rechazados > 0 || r.pausada || opc.descargar;
       if (r.reintentos === reintentosMapa && cambio) {
         await this.descargar(r);
+        if (r.sesionInvalida) return r;
       }
       this.poner(r.reintentos > 0 ? 'error' : 'inactivo');
       // Fase 2: las fotos van después de los datos y no afectan el resultado de la fase 1.
-      await this.fase2Imagenes(opc.forzar ?? false);
+      await this.fase2Imagenes(opc.forzar ?? false, r);
     } catch (err) {
       if (err instanceof ErrorBaseBloqueada) {
         // Se bloqueó a mitad: nada se marca ni se pierde; sigue al desbloquear.
         this.poner('inactivo');
       } else if (err instanceof ErrorApi && err.noAutorizado) {
-        this.invalidar(r);
+        if ((await this.sesionViva()) === false) await this.muerta(r);
+        else this.poner('error');
       } else {
         this.poner(err instanceof ErrorApi && err.estado === 0 ? 'sin_conexion' : 'error');
       }
@@ -172,6 +231,23 @@ export class Sincronizador {
     r.sesionInvalida = true;
     this.poner('error');
     this.op.alSesionInvalida?.();
+  }
+
+  private async muerta(r: ResultadoSync): Promise<void> {
+    if ((await this.sesionMuerta()) === 'revocada') r.sesionInvalida = true;
+    else {
+      r.reconectar = true;
+      this.poner('inactivo');
+    }
+  }
+
+  /** `false`: la sesión murió. `null`: no se puede saber (sin red o servidor caído). */
+  private async sesionViva(): Promise<boolean | null> {
+    try {
+      return (await this.api.refrescarSesion()) !== null;
+    } catch {
+      return null;
+    }
   }
 
   // ------------------------------------------------------------ fase 1 (JSON)
@@ -192,7 +268,7 @@ export class Sincronizador {
     return r.reintentos - antes;
   }
 
-  /** false si hubo que detenerse (reintento o sesión inválida). */
+  /** false si hubo que detenerse (reintento o sesión muerta). */
   private async subirGrupo(
     grupo: ItemOutbox[],
     forzar: boolean,
@@ -215,7 +291,7 @@ export class Sincronizador {
         r.reintentos += 1;
         return false; // probablemente no hay red: se conserva el orden y se espera
       } else {
-        this.invalidar(r);
+        await this.muerta(r);
         return false;
       }
     }
@@ -225,17 +301,17 @@ export class Sincronizador {
   private async subirItem(
     item: ItemOutbox,
     yaRefrescado = false,
-  ): Promise<'subido' | 'rechazado' | 'reintento' | 'invalida' | 'pausada'> {
+  ): Promise<'subido' | 'rechazado' | 'reintento' | 'muerta' | 'pausada'> {
     try {
       await this.enviar(item);
     } catch (err) {
       if (!(err instanceof ErrorApi)) throw err;
       if (err.noAutorizado) {
-        if (!yaRefrescado) {
-          const tokens = await this.api.refrescarSesion().catch(() => null);
-          if (tokens) return this.subirItem(item, true);
-        }
-        return 'invalida';
+        const viva = yaRefrescado ? null : await this.sesionViva();
+        if (viva === false) return 'muerta';
+        if (viva) return this.subirItem(item, true);
+        // Sin red o servidor caído: nada se da por muerto ni se marca.
+        return 'reintento';
       }
       if (esSuscripcionVencida(err)) return 'pausada';
       // PGRST202: el servidor aún no tiene las funciones del mapa; se conserva el cambio.
@@ -345,7 +421,7 @@ export class Sincronizador {
   }
 
   /** Fase 2 (segundo plano): subir fotos a Storage, con reintento. */
-  private async fase2Imagenes(forzar: boolean): Promise<void> {
+  private async fase2Imagenes(forzar: boolean, r: ResultadoSync): Promise<void> {
     const fotos = await this.db.fotos.where('estado').equals('pendiente').toArray();
     for (const foto of fotos) {
       if (this.db.bloqueada) return;
@@ -362,6 +438,12 @@ export class Sincronizador {
       } catch (err) {
         if (!(err instanceof ErrorApi)) throw err;
         if (esSuscripcionVencida(err)) return;
+        // Sin sesión, Storage responde 400/403: no puede gastar intentos ni rechazar la foto.
+        if ([400, 401, 403].includes(err.estado)) {
+          const viva = await this.sesionViva();
+          if (viva === false) await this.muerta(r);
+          if (!viva) return;
+        }
         const intentos = foto.intentos + 1;
         const definitivo = !err.transitorio && !err.noAutorizado && intentos >= 5;
         await this.db.fotos.update(foto.path, {
@@ -385,7 +467,7 @@ export class Sincronizador {
    * vuelve a descargar la ruta.
    */
   async revisarNovedades(): Promise<boolean> {
-    if (!this.enLinea()) return false;
+    if (!this.enLinea() || this.detenida) return false;
     const contexto = await this.db.leerMeta<ContextoActivo>('contexto');
     const ultima = await this.db.leerMeta<string>('ultima_descarga');
     if (!contexto?.ruta_id || !ultima) return false;
@@ -452,6 +534,8 @@ export class Sincronizador {
     window.addEventListener('online', alConectar);
     document.addEventListener('visibilitychange', alVolver);
     const reloj = window.setInterval(() => {
+      // Con la sesión muerta no se reintenta en bucle: basta al volver la señal o a la app.
+      if (this.detenida) return;
       void Promise.all([
         this.db.outbox.where('estado').equals('pendiente').toArray(),
         this.db.fotos.where('estado').equals('pendiente').count(),

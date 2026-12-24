@@ -184,6 +184,7 @@ export class AdminSupabase implements ApiAdmin {
         respuesta.status,
         String(cuerpo.mensaje ?? 'No pudimos completar la acción'),
         String(cuerpo.error ?? ''),
+        cuerpo,
       );
     }
     return cuerpo as { perfil_id?: string; existente?: boolean };

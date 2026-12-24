@@ -16,7 +16,6 @@ import type {
   UsoRuta,
 } from './admin';
 import type { CajaDemo } from './cajaDemo';
-import { PIN_DEMO } from './demo';
 import { RE_PIN, RE_TELEFONO, RE_USUARIO } from './personas';
 import type { EstadoSoporte } from './soporte';
 import type { SoporteDemo } from './soporteDemo';
@@ -37,6 +36,8 @@ export interface ContextoAdminDemo {
   clientes: Cliente[];
   creditos: Array<Credito & { estado?: string }>;
   /** Reglas del plan: KU402 en solo lectura, KU403 al pasar el límite de rutas. */
+  /** Cambio del PIN propio en el «servidor»: comprueba el actual y cierra las sesiones. */
+  cambiarPinPropio(actual: string, nuevo: string): void;
   exigirVigente(): void;
   exigirCupoRuta(): void;
 }
@@ -199,9 +200,7 @@ export class AdminDemo implements ApiAdmin {
       throw invalido('El PIN debe tener exactamente 6 digitos.');
     }
     if (a.accion === 'cambiar_pin' && 'pin_actual' in a) {
-      if (a.pin_actual !== PIN_DEMO) {
-        throw new ErrorApi(401, 'El PIN actual es incorrecto.', 'credenciales');
-      }
+      this.ctx.cambiarPinPropio(a.pin_actual, a.pin);
       this.accionesUsuarios.push({ accion: 'cambiar_pin_propio' });
       return {};
     }

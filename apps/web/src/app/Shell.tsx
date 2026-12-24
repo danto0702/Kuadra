@@ -6,6 +6,7 @@ import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES, destinosPara } from './desti
 import type { Destino } from './destinos';
 import { useEscritorio } from './useEscritorio';
 import { AvisoSuscripcion } from '../componentes/AvisoSuscripcion';
+import { AvisoReconectar } from '../componentes/seguridad/AvisoReconectar';
 import { VerTutorial } from '../componentes/tutorial/contexto';
 import { pasosPara } from '../componentes/tutorial/pasos';
 import { Tutorial } from '../componentes/tutorial/Tutorial';
@@ -100,6 +101,7 @@ export function Shell() {
               ) : null}
             </div>
           ) : null}
+          <AvisoReconectar />
           <AvisoSuscripcion />
           <VerTutorial.Provider value={pasos.length > 0 ? () => setTutorial(true) : null}>
             <Outlet />

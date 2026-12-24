@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REFERENCIA_DUPLICADA_DEMO } from './apiSimulada';
+import { ID_PERFIL, REFERENCIA_DUPLICADA_DEMO } from './apiSimulada';
 import {
   ErrorNegocio,
   crearCliente,
@@ -249,6 +249,8 @@ describe('sincronizador', () => {
       api: e.api,
       enLinea: () => true,
       alSesionInvalida: () => (avisos += 1),
+      // Un 401 ya no basta para borrar: hace falta que el servidor confirme la revocación.
+      revocada: () => e.api.sesionRevocada(ID_PERFIL, '2000-01-01T00:00:00Z'),
     });
     const r = await s.sincronizar();
     expect(r.sesionInvalida).toBe(true);

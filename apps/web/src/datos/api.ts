@@ -38,9 +38,17 @@ export interface ApiKuadra {
   establecerSesion(tokens: Tokens): Promise<void>;
   /** Avisa cuando los tokens se renuevan para volver a cifrarlos. Devuelve la función para cancelar. */
   alCambiarTokens(cb: (t: Tokens) => void): () => void;
-  /** Intenta renovar el access token. Devuelve null si ya no es posible (sesión inválida). */
+  /**
+   * Intenta renovar el access token. Devuelve null SOLO si la sesión ya no sirve; sin red o con el
+   * servidor caído (0, 429, 5xx) lanza ErrorApi.
+   */
   refrescarSesion(): Promise<Tokens | null>;
   cerrarSesion(): Promise<void>;
+  /**
+   * ¿Cerraron las sesiones de este perfil después de `inicio`? Se pregunta sin la sesión (puede
+   * estar muerta). Lanza ErrorApi si no se puede saber.
+   */
+  sesionRevocada(perfilId: string, inicio: string): Promise<boolean>;
   /** Dueños y administradores: correo y contraseña. Mismos errores que `acceso`. */
   accesoCorreo(correo: string, contrasena: string): Promise<RespuestaAcceso>;
   /** Sube un comprobante o recibo al bucket privado. Si ya existe, no falla. */

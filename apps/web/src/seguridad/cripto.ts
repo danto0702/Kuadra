@@ -169,11 +169,6 @@ export async function crearBoveda(
   return { registro, dek, llaveLocal: await derivarLlaveLocal(dekRaw), tokens };
 }
 
-async function leerTokens(registro: RegistroBoveda, dek: CryptoKey): Promise<Tokens> {
-  const claro = await descifrar(dek, registro.iv_datos, registro.datos);
-  return JSON.parse(decodificador.decode(claro)) as Tokens;
-}
-
 /** Abre la bóveda con el PIN. Lanza ErrorPinIncorrecto si no corresponde. */
 export async function abrirBoveda(registro: RegistroBoveda, pin: string): Promise<Boveda> {
   try {
@@ -196,6 +191,38 @@ export async function actualizarTokens(
 ): Promise<RegistroBoveda> {
   const datos = await cifrar(dek, codificador.encode(JSON.stringify(tokens)));
   return { ...registro, iv_datos: datos.iv, datos: datos.cifrado };
+}
+
+/**
+ * Cambia el PIN del teléfono: vuelve a envolver la MISMA llave de datos, así la base local, los
+ * tokens y la huella siguen sirviendo. La sal se conserva (identifica la sesión entre pestañas).
+ */
+export async function reenvolverConPin(
+  registro: RegistroBoveda,
+  pinActual: string,
+  pinNuevo: string,
+): Promise<RegistroBoveda> {
+  const sal = deB64(registro.sal);
+  let dekRaw: Uint8Array;
+  try {
+    const kek = await derivarKek(pinActual, sal, registro.iteraciones);
+    dekRaw = await descifrar(kek, registro.iv_dek, registro.dek_pin);
+  } catch {
+    throw new ErrorPinIncorrecto();
+  }
+  try {
+    const nueva = await derivarKek(pinNuevo, sal, registro.iteraciones);
+    const env = await cifrar(nueva, dekRaw as Uint8Array<ArrayBuffer>);
+    return { ...registro, iv_dek: env.iv, dek_pin: env.cifrado, intentos_fallidos: 0 };
+  } finally {
+    dekRaw.fill(0);
+  }
+}
+
+/** Vuelve a leer los tokens de un registro (otra pestaña pudo renovarlos). */
+export async function leerTokens(registro: RegistroBoveda, dek: CryptoKey): Promise<Tokens> {
+  const claro = await descifrar(dek, registro.iv_datos, registro.datos);
+  return JSON.parse(decodificador.decode(claro)) as Tokens;
 }
 
 // ------------------------------------------------------------- biometría PRF

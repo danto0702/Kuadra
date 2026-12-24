@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useApp } from '../app/contexto';
+import { useApp, useReconectar } from '../app/contexto';
+import { AvisoReconectar } from '../componentes/seguridad/AvisoReconectar';
 import { Boton, Icono, Tarjeta } from '../ui';
 import { Marca } from './PantallaAcceso';
 
 /** Si el usuario tiene varias empresas o rutas, elige con cuál trabajar hoy. */
 export function PantallaSelector() {
   const { opciones, elegir, entrarSinRuta, recargarOpciones, contexto, volver } = useApp();
+  const falta = useReconectar();
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [eligiendo, setEligiendo] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export function PantallaSelector() {
       <div className="acceso__tarjeta acceso__tarjeta--ancha">
         <Marca />
         <h1 className="acceso__titulo">¿Con qué ruta trabajas hoy?</h1>
+        <AvisoReconectar />
         {cargando && opciones.length === 0 ? (
           <p className="pagina__apoyo">Buscando tus rutas…</p>
         ) : null}
@@ -68,7 +71,7 @@ export function PantallaSelector() {
             {error}
           </p>
         ) : null}
-        {!cargando && !error && !hay ? (
+        {!cargando && !error && !hay && !falta ? (
           <p className="banner" role="note">
             <Icono id="alert" />
             <span>

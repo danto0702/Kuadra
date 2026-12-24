@@ -7,7 +7,8 @@ import { guardarTema, leerTema } from '../app/tema';
 import type { Tema } from '../app/tema';
 import { useEnLinea } from '../app/useEnLinea';
 import { useEscritorio } from '../app/useEscritorio';
-import { useApp, usePendientes } from '../app/contexto';
+import { useApp, usePendientes, useReconectar } from '../app/contexto';
+import { HojaCambiarPin } from '../componentes/seguridad/HojaCambiarPin';
 import { EntradaPin } from '../componentes/EntradaPin';
 import { VerTutorial } from '../componentes/tutorial/contexto';
 import { DESCRIPCIONES } from '../app/perfiles';
@@ -30,7 +31,19 @@ export function PaginaMas() {
   const escritorio = useEscritorio();
   const { perfil, contexto, demo, sync, bloquear, cambiarRuta, cerrarYBorrar, acceso, db, api } =
     useApp();
+  const { cambiarPerfilDemo } = useApp();
   const enLinea = useEnLinea();
+  const falta = useReconectar();
+  const [cambiandoPin, setCambiandoPin] = useState(false);
+  // Con cuenta de usuario el PIN también cambia en el servidor.
+  const enServidor = !cambiarPerfilDemo && acceso.claseCuenta() === 'usuario';
+  const motivoPin = !enServidor
+    ? null
+    : !enLinea
+      ? 'Sin señal. Para cambiar tu PIN necesitas conexión.'
+      : falta
+        ? 'Primero toca «Reconectar» para volver a conectar tu cuenta.'
+        : null;
   const [dePlataforma, setDePlataforma] = useState(false);
   const { pendientes } = usePendientes();
   const sinSubir = useLiveQuery(async () => {
@@ -255,6 +268,20 @@ export function PaginaMas() {
           Kuadra se bloquea sola a los 5 minutos sin uso. Si te equivocas 5 veces con el PIN en este
           teléfono, se borran los datos guardados aquí.
         </p>
+        <Boton
+          variante="secundario"
+          icono="lock"
+          disabled={motivoPin !== null}
+          aria-describedby={motivoPin ? 'motivo-pin' : undefined}
+          onClick={() => setCambiandoPin(true)}
+        >
+          Cambiar mi PIN
+        </Boton>
+        {motivoPin ? (
+          <p id="motivo-pin" className="pagina__apoyo">
+            {motivoPin}
+          </p>
+        ) : null}
         {bioSoportada ? (
           bioActiva ? (
             <Boton
@@ -313,6 +340,8 @@ export function PaginaMas() {
           </div>
         </Hoja>
       ) : null}
+
+      {cambiandoPin ? <HojaCambiarPin onCerrar={() => setCambiandoPin(false)} /> : null}
 
       {pidePin ? (
         <Hoja titulo="Confirma tu PIN" onCerrar={() => setPidePin(false)}>

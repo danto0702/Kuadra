@@ -36,6 +36,8 @@ export class ApiSupabase implements ApiKuadra {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private readonly cliente: SupabaseClient<any, 'kuadra', 'kuadra'>;
   private readonly oyentes = new Set<(t: Tokens) => void>();
+  /** Últimos tokens conocidos: el cliente no guarda sesión si al entregarlos no había red. */
+  private ultimos: Tokens | null = null;
   readonly admin: AdminSupabase;
   readonly plataforma: PlataformaSupabase;
   readonly pagos: ApiPagos;
@@ -62,6 +64,7 @@ export class ApiSupabase implements ApiKuadra {
           refresh_token: sesion.refresh_token,
           expires_at: sesion.expires_at,
         };
+        this.ultimos = t;
         this.oyentes.forEach((cb) => cb(t));
       }
     });
@@ -155,14 +158,11 @@ export class ApiSupabase implements ApiKuadra {
   }
 
   async establecerSesion(tokens: Tokens): Promise<void> {
-    const { error } = await this.cliente.auth.setSession({
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-    });
-    if (error) {
-      const estado = (error as { status?: number }).status ?? 401;
-      throw new ErrorApi(estado === 0 ? 0 : estado, error.message);
-    }
+    this.ultimos = tokens;
+    const { error } = await this.cliente.auth
+      .setSession({ access_token: tokens.access_token, refresh_token: tokens.refresh_token })
+      .catch(() => ({ error: new Error('Sin conexión') }));
+    if (error) throw new ErrorApi((error as { status?: number }).status ?? 0, error.message);
   }
 
   alCambiarTokens(cb: (t: Tokens) => void): () => void {
@@ -171,8 +171,27 @@ export class ApiSupabase implements ApiKuadra {
   }
 
   async refrescarSesion(): Promise<Tokens | null> {
-    const { data, error } = await this.cliente.auth.refreshSession();
-    if (error || !data.session) return null;
+    let resultado;
+    try {
+      const { data: actual } = await this.cliente.auth.getSession();
+      if (actual.session) resultado = await this.cliente.auth.refreshSession();
+      else if (this.ultimos) {
+        resultado = await this.cliente.auth.setSession({
+          access_token: this.ultimos.access_token,
+          refresh_token: this.ultimos.refresh_token,
+        });
+      } else return null;
+    } catch {
+      throw new ErrorApi(0, 'Sin conexión');
+    }
+    const { data, error } = resultado;
+    if (error) {
+      const estado = (error as { status?: number }).status ?? 0;
+      // Solo estas respuestas dicen que la sesión murió; lo demás se puede reintentar.
+      if (estado === 400 || estado === 401 || estado === 403) return null;
+      throw new ErrorApi(estado, error.message);
+    }
+    if (!data.session) return null;
     return {
       access_token: data.session.access_token,
       refresh_token: data.session.refresh_token,
@@ -181,7 +200,31 @@ export class ApiSupabase implements ApiKuadra {
   }
 
   async cerrarSesion(): Promise<void> {
+    this.ultimos = null;
     await this.cliente.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }
+
+  async sesionRevocada(perfilId: string, inicio: string): Promise<boolean> {
+    let respuesta: Response;
+    try {
+      // Solo la clave publicable: el JWT guardado puede estar muerto.
+      respuesta = await fetch(`${this.url}/rest/v1/rpc/sesion_revocada`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Profile': 'kuadra',
+          apikey: this.clave,
+        },
+        body: JSON.stringify({ p_perfil_id: perfilId, p_inicio: inicio }),
+      });
+    } catch {
+      throw new ErrorApi(0, 'Sin conexión');
+    }
+    const cuerpo: unknown = await respuesta.json().catch(() => null);
+    if (!respuesta.ok || typeof cuerpo !== 'boolean') {
+      throw new ErrorApi(respuesta.ok ? 500 : respuesta.status, 'No disponible');
+    }
+    return cuerpo;
   }
 
   async mis_contextos(): Promise<ContextoOrg[]> {
