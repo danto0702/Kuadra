@@ -56,7 +56,7 @@ Con `organizaciones.config.arqueo_ciego = true` (o la marca de la sesión) el co
 
 ## Tope de gasto
 
-Se toma `rutas.tope_gasto_diario`; si no hay, el de la membresía del cobrador y luego `config.tope_gasto_diario`. Lo que pase el tope del día exige foto y queda por aprobar. Todavía no hay pantalla para configurar el tope ni el arqueo ciego.
+Se toma `rutas.tope_gasto_diario`; si no hay, el de la membresía del cobrador y luego `config.tope_gasto_diario`. Lo que pase el tope del día exige foto y queda por aprobar. El tope de cada persona y el de la empresa, y el arqueo ciego, se ponen en Configuración (Personas y Empresa); el tope por ruta aún no tiene pantalla.
 
 ## Cuenta del cobrador
 

@@ -102,6 +102,26 @@ export function PaginaMas() {
     <>
       <h1 className="pagina__titulo">Más</h1>
 
+      <Tarjeta className="mas__bloque" aria-labelledby="mas-ayuda">
+        <h2 id="mas-ayuda" className="mas__subtitulo">
+          Ayuda
+        </h2>
+        <p className="pagina__apoyo">
+          Preguntas frecuentes y guías paso a paso, también sin señal.
+        </p>
+        <div className="ficha__acciones">
+          <NavLink to="/ayuda" className="boton boton--primario">
+            <Icono id="book" />
+            <span>Centro de ayuda</span>
+          </NavLink>
+          {verTutorial ? (
+            <Boton variante="secundario" icono="book" onClick={verTutorial}>
+              Ver tutorial
+            </Boton>
+          ) : null}
+        </div>
+      </Tarjeta>
+
       <Tarjeta className="mas__bloque" aria-labelledby="mas-cuenta">
         <h2 id="mas-cuenta" className="mas__subtitulo">
           Tu cuenta
@@ -161,11 +181,6 @@ export function PaginaMas() {
             <strong>{nombreRol(contexto.rol)}</strong>
           </p>
           <p className="pagina__apoyo">{DESCRIPCIONES[contexto.rol]}</p>
-          {verTutorial ? (
-            <Boton variante="secundario" icono="book" onClick={verTutorial}>
-              Ver tutorial
-            </Boton>
-          ) : null}
           {dePlataforma ? (
             <a className="boton boton--secundario" href="/plataforma">
               <Icono id="shield" />

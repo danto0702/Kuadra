@@ -70,7 +70,8 @@
 }
 
 .shell--movil .contenido {
-  padding: 20px 16px calc(96px + env(safe-area-inset-bottom));
+  /* Barra inferior y botón de Pascalbot: nada del final queda debajo. */
+  padding: 20px 16px calc(152px + env(safe-area-inset-bottom));
 }
 
 /* ---------- Contenido ---------- */
@@ -124,8 +125,15 @@
   margin-top: auto;
   padding: 0 8px;
 }
+.lateral__ayuda {
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 8px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-pill);
+}
 .shell--escritorio .contenido {
-  padding: 40px 48px 64px;
+  padding: 40px 48px 104px;
   min-width: 0;
 }
 

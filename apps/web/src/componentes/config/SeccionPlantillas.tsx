@@ -45,6 +45,7 @@ export function SeccionPlantillas() {
         <Boton
           icono="doc"
           className="config__accion"
+          data-tour="config-nueva-plantilla"
           disabled={!enLinea || soloLectura}
           onClick={() => setEditando('nueva')}
         >

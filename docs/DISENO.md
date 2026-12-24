@@ -47,3 +47,10 @@ Estados de dinero siempre con color **y** texto/icono (nunca solo color).
 
 - Todo entra por `/`. Siempre abre en la bienvenida con selector de perfil (dueño o administrador, supervisor, cobrador, sin cuenta). Si el dispositivo ya tiene una cuenta, ofrece «Continuar como…» (PIN) y, para otra cuenta, confirma antes de borrar. El bloqueo por inactividad y las direcciones internas van directo al PIN. El rol lo da el servidor. `?correo=1` equivale a elegir dueño; la demostración tiene su propio selector (`/?demo=1`): se entra sin PIN y lo registrado en un perfil se ve en los otros hasta recargar. Con `&rol=` el perfil queda fijo (pruebas).
 - Tutorial del primer ingreso por persona y rol en cada dispositivo, y en la demostración cada vez que se elige perfil (versión propia: `pasosDemo`), repetible en Más. Pasos como datos en `componentes/tutorial/pasos.ts`; resalta el enlace con `data-tour`. Al cambiar la interfaz, revisar sus textos.
+
+## Ayuda
+
+- Pascalbot: botón circular de 60 px con borde amarillo, permanente en la app, la entrada y `/planes` (no en `/plataforma`). Va sobre la barra inferior y debajo de hojas (z 60) y tutorial (80); en acceso y PIN, en celular, sube arriba a la derecha para no tapar el teclado. Todo contenido deja espacio inferior para él. Poses: saluda, explica, piensa (no sabe o duda) y listo.
+- No usa IA ni servidor: busca en la base local (`apps/web/src/ayuda/`), sin señal. Si no está seguro pregunta «¿Te refieres a…?»; si no sabe, lo dice y ofrece las preguntas, WhatsApp y correo. Sin sesión solo responde lo marcado `publico`.
+- Centro de ayuda en `/ayuda` (desde «Más» y el menú de PC): buscador, guías con progreso y preguntas por tema. `?a=id` abre una.
+- Guías: datos en `ayuda/guias.ts`, usan el mismo componente del tutorial; navegan y resaltan `data-tour`, no pulsan botones. Al cambiar una pantalla, revisar sus anclas, sus artículos y el orden de las preguntas sugeridas (`temaDe`).

@@ -1,0 +1,170 @@
+.chat__velo {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(31, 31, 31, 0.55);
+}
+.chat {
+  position: fixed;
+  z-index: 55;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  border: var(--borde) solid var(--line);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  overflow: hidden;
+  animation: chat-entra 0.2s ease-out;
+}
+.chat:focus {
+  outline: none;
+}
+@keyframes chat-entra {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@media (min-width: 1024px) {
+  .chat {
+    left: auto;
+    right: 24px;
+    bottom: 96px;
+    width: 400px;
+    height: min(640px, calc(100dvh - 120px));
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow);
+  }
+}
+.chat__cabeza {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--paper);
+  border-bottom: 3px solid var(--yellow);
+}
+.chat__cabeza img {
+  border-radius: 50%;
+}
+.chat__cabeza h2 {
+  flex: 1;
+  font-size: 1.25rem;
+}
+.chat__espera {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px;
+}
+.chat__registro {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+.chat__bot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.chat__bot > img {
+  flex: none;
+  border-radius: 50%;
+}
+.chat__globo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--paper);
+  border: var(--borde) solid var(--line);
+  border-radius: 4px 18px 18px 18px;
+  overflow-wrap: anywhere;
+}
+.chat__yo {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--yellow);
+  /* Grafito sobre amarillo, también en el tema Sol. */
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.chat__pregunta {
+  font-weight: 700;
+}
+.chat__chips,
+.chat__sugerencias {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat__chip,
+.chat__sugerencias button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  text-align: left;
+  border-radius: 16px;
+  border: var(--borde) solid var(--ink);
+  background: var(--paper);
+  cursor: pointer;
+}
+.chat__chip:hover,
+.chat__sugerencias button:hover {
+  background: var(--amber-soft);
+}
+.chat__sugerencias {
+  flex: none;
+  max-height: 34%;
+  overflow-y: auto;
+  padding: 8px 12px 0;
+  border-top: 1px solid var(--line-2);
+}
+.chat__util {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chat__salidas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat__correo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  text-underline-offset: 3px;
+}
+.chat__formulario {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px);
+  background: var(--paper);
+  border-top: 1px solid var(--line-2);
+}
+.chat__formulario input {
+  flex: 1;
+  min-width: 0;
+}
+.chat__formulario .boton {
+  padding: 0 16px;
+}

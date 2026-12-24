@@ -20,9 +20,11 @@ export function PaginaClientes() {
       <div className="ruta__cabeza">
         <h1 className="pagina__titulo">Clientes</h1>
         {soloLectura ? (
-          <Boton disabled>Nuevo cliente</Boton>
+          <Boton disabled data-tour="clientes-nuevo">
+            Nuevo cliente
+          </Boton>
         ) : (
-          <Link to="/clientes/nuevo" className="boton boton--primario">
+          <Link to="/clientes/nuevo" className="boton boton--primario" data-tour="clientes-nuevo">
             Nuevo cliente
           </Link>
         )}
@@ -32,7 +34,7 @@ export function PaginaClientes() {
           <span>{movido}</span>
         </p>
       ) : null}
-      <div className="busqueda">
+      <div className="busqueda" data-tour="clientes-buscar">
         <label htmlFor="buscar-clientes" className="campo__etiqueta">
           Buscar cliente
         </label>

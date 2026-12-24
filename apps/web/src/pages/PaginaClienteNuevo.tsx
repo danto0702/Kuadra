@@ -109,7 +109,12 @@ export function PaginaClienteNuevo() {
           </p>
         ) : null}
         <div className="hoja__acciones">
-          <Boton type="submit" cargando={guardando} disabled={soloLectura}>
+          <Boton
+            type="submit"
+            cargando={guardando}
+            disabled={soloLectura}
+            data-tour="cliente-guardar"
+          >
             Guardar cliente
           </Boton>
           <Boton variante="fantasma" onClick={() => navegar(-1)}>

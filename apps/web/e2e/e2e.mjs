@@ -7,6 +7,7 @@ import {
   tecleaPin,
   URL_BASE,
 } from './comun.mjs';
+import { e2eAyuda } from './ayuda.mjs';
 import { e2eBienvenida, e2eDemo } from './bienvenida.mjs';
 import { e2eCaja } from './caja.mjs';
 import { e2eConfiguracion } from './configuracion.mjs';
@@ -487,6 +488,7 @@ try {
   await e2eSoporte(navegador, ok, sinDesbordamiento);
   await e2eBienvenida(navegador, ok, sinDesbordamiento);
   await e2eDemo(navegador, ok, sinDesbordamiento);
+  await e2eAyuda(navegador, ok, sinDesbordamiento);
 
   // Manifiesto instalable
   const manifiesto = await (await fetch(`${URL_BASE}/manifest.webmanifest`)).json();

@@ -1,0 +1,13 @@
+.respuesta__pasos {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+}
+.respuesta__aviso {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--amber-soft);
+  border: var(--borde) solid var(--amber-ink);
+  color: var(--ink);
+}

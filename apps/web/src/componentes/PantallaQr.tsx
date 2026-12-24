@@ -20,8 +20,8 @@ export function PantallaQr({ config, onCerrar }: { config: OrgConfig; onCerrar()
       ) : null}
       {!qr && llaves.length === 0 ? (
         <p className="banner" role="note">
-          El negocio aún no configuró su QR ni sus llaves de pago. Pídele a tu supervisor que las
-          agregue.
+          El negocio aún no configuró su QR ni sus llaves de pago. Muéstrale al cliente el código
+          que ya usan y registra el pago aquí.
         </p>
       ) : null}
     </Hoja>

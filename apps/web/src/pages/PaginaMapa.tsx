@@ -376,11 +376,15 @@ export function PaginaMapa() {
         </div>
 
         <div className="mapa__panel">
-          <Tarjeta className="ficha__bloque" aria-labelledby="mapa-paradas">
+          <Tarjeta
+            className="ficha__bloque"
+            aria-labelledby="mapa-paradas"
+            data-tour="mapa-paradas"
+          >
             <h2 id="mapa-paradas" className="mas__subtitulo">
               Paradas de hoy ({paradas.length})
             </h2>
-            <div className="ficha__acciones">
+            <div className="ficha__acciones" data-tour="mapa-acciones">
               <Boton
                 variante="secundario"
                 icono="compass"

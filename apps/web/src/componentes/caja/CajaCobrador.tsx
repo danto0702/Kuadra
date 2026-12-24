@@ -124,7 +124,7 @@ function CajaAbierta({ caja }: { caja: SesionCajaServidor }) {
         </div>
       ) : null}
 
-      <Tarjeta className="ficha__bloque" aria-labelledby="caja-ecuacion">
+      <Tarjeta className="ficha__bloque" aria-labelledby="caja-ecuacion" data-tour="caja-efectivo">
         <h2 id="caja-ecuacion" className="mas__subtitulo">
           Tu efectivo
         </h2>
@@ -202,7 +202,11 @@ function CajaAbierta({ caja }: { caja: SesionCajaServidor }) {
       </Tarjeta>
 
       {precerrada ? null : (
-        <Boton disabled={soloLectura} onClick={() => setPrecerrando(true)}>
+        <Boton
+          disabled={soloLectura}
+          onClick={() => setPrecerrando(true)}
+          data-tour="caja-precierre"
+        >
           Precerrar caja
         </Boton>
       )}

@@ -5,6 +5,8 @@ import { useApp } from './contexto';
 import { guardarPerfil, olvidarPerfil, PERFILES_ELEGIBLES } from './perfiles';
 import type { PerfilElegible } from './perfiles';
 import { PaginaRuta } from '../pages/PaginaRuta';
+import { ProveedorAyuda } from '../ayuda/ProveedorAyuda';
+import { PaginaAyuda } from '../pages/PaginaAyuda';
 import { PaginaCaja } from '../pages/PaginaCaja';
 import { PaginaMas } from '../pages/PaginaMas';
 import { PaginaPendiente } from '../pages/PaginaPendiente';
@@ -36,6 +38,24 @@ const Plataforma = lazy(() =>
 );
 
 export function App() {
+  const { pathname } = useLocation();
+  // El panel de plataforma tiene su propio acceso: no depende de empresa, ruta, perfil ni del PIN
+  // de este teléfono, y no lleva la ayuda de la app.
+  if (pathname === '/plataforma' || pathname.startsWith('/plataforma/')) {
+    return (
+      <Suspense fallback={<p className="cargando-app">Cargando el panel…</p>}>
+        <Plataforma />
+      </Suspense>
+    );
+  }
+  return (
+    <ProveedorAyuda>
+      <Pantallas />
+    </ProveedorAyuda>
+  );
+}
+
+function Pantallas() {
   const { fase, demo, contexto } = useApp();
   const { pathname } = useLocation();
   // La página principal abre en el selector de perfil aunque ya haya una cuenta en el dispositivo.
@@ -52,14 +72,6 @@ export function App() {
     if (perfil) guardarPerfil(perfil);
     else olvidarPerfil();
   }, [fase, demo, rol]);
-  // Tiene su propio acceso: no depende de empresa, ruta, perfil ni del PIN de este teléfono.
-  if (pathname === '/plataforma' || pathname.startsWith('/plataforma/')) {
-    return (
-      <Suspense fallback={<p className="cargando-app">Cargando el panel…</p>}>
-        <Plataforma />
-      </Suspense>
-    );
-  }
   if (fase === 'iniciando') return <p className="cargando-app">Cargando Kuadra…</p>;
   if (fase === 'acceso') return <PantallaEntrada inicial={elegido} />;
   if (fase === 'crear-pin') return <PantallaCrearPin />;
@@ -86,6 +98,7 @@ export function App() {
         <Route path="verificacion" element={<PaginaVerificacion />} />
         <Route path="reportes" element={<PaginaReportes />} />
         <Route path="plan" element={<PaginaPlan />} />
+        <Route path="ayuda" element={<PaginaAyuda />} />
         {/* Las secciones se listan en componentes/config/secciones.ts */}
         <Route path="configuracion" element={<PaginaConfiguracion />}>
           <Route path="rutas" element={<SeccionRutas />} />

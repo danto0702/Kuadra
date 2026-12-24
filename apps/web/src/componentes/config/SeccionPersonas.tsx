@@ -31,6 +31,7 @@ export function SeccionPersonas() {
       <Boton
         icono="user"
         className="config__accion"
+        data-tour="config-nueva-persona"
         disabled={!enLinea || soloLectura}
         onClick={() => setNueva(true)}
       >

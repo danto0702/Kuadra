@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { PascalbotPublico } from '../ayuda/PascalbotPublico';
 import { PaginaActivar } from './PaginaActivar';
 import { PaginaClave } from './PaginaClave';
 import { PaginaPlanes } from './PaginaPlanes';
@@ -12,7 +13,12 @@ function pagina(ruta: RutaPublica, token: string | null) {
   // La llave reinicia la pantalla si se pega otro enlace en la misma pestaña.
   if (ruta === '/activar') return <PaginaActivar key={token} token={token} />;
   if (ruta === '/clave') return <PaginaClave key={token} token={token} />;
-  return <PaginaPlanes />;
+  return (
+    <>
+      <PaginaPlanes />
+      <PascalbotPublico />
+    </>
+  );
 }
 
 export function montarPublico(contenedor: HTMLElement): void {

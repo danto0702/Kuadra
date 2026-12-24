@@ -233,6 +233,7 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
           negocio={contexto?.org_nombre ?? org?.nombre ?? 'Tu negocio'}
           zona={org?.zona_horaria}
           ventanaMin={ventanaAnulacionMin(config)}
+          esSupervisor={contexto?.rol === 'supervisor'}
           onListo={onCerrar}
           onDeshacer={async (motivo) => {
             await deshacerCobro(entorno, api, resultado.grupo, motivo);
@@ -482,6 +483,7 @@ function Exito({
   negocio,
   zona,
   ventanaMin,
+  esSupervisor,
   onListo,
   onDeshacer,
   db,
@@ -492,6 +494,7 @@ function Exito({
   negocio: string;
   zona?: string;
   ventanaMin: number;
+  esSupervisor: boolean;
   onListo(): void;
   onDeshacer(motivo: string): Promise<void>;
   db: ReturnType<typeof useApp>['db'];
@@ -524,7 +527,11 @@ function Exito({
   const rechazado = (pagos ?? []).find((p) => p.estado === 'rechazado');
   const primero = pagos?.[0];
   const puedeDeshacer =
-    primero !== undefined && !primero.anulado_en && dentroDeVentana(primero, ventanaMin, ahora);
+    primero !== undefined &&
+    !primero.anulado_en &&
+    // El servidor no deja que un supervisor anule lo que ya se envió.
+    !(esSupervisor && (pagos ?? []).some((p) => p.estado === 'subido')) &&
+    dentroDeVentana(primero, ventanaMin, ahora);
 
   async function deshacer() {
     if (subido && !pidiendoMotivo) {

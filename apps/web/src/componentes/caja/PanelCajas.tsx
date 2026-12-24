@@ -88,7 +88,7 @@ export function PanelCajas({ onMiCaja }: { onMiCaja?: () => void }) {
               Las rutas sin cobrador no abren caja. Asígnalo en Configuración.
             </p>
           ) : null}
-          <ul className="panel-cajas" aria-label="Cajas por ruta">
+          <ul className="panel-cajas" aria-label="Cajas por ruta" data-tour="caja-panel">
             {panel.rutas.map((r) => (
               <FilaCaja key={r.ruta_id} fila={r} onVer={setSesion} />
             ))}
@@ -181,7 +181,7 @@ function AbrirCajas({ rutas, onAbiertas }: { rutas: FilaPanel[]; onAbiertas(): v
   }
 
   return (
-    <Tarjeta className="ficha__bloque" aria-labelledby="abrir-titulo">
+    <Tarjeta className="ficha__bloque" aria-labelledby="abrir-titulo" data-tour="caja-abrir">
       <h2 id="abrir-titulo" className="mas__subtitulo">
         Abrir cajas del día
       </h2>

@@ -1,0 +1,128 @@
+/** Contenido ficticio para las pruebas de la ayuda: no es el que ve la gente. */
+import type { Articulo, Guia } from './tipos';
+
+export const ARTICULOS_FICTICIOS: Articulo[] = [
+  {
+    id: 'cobrar-cuota',
+    tema: 'cobros',
+    pregunta: '¿Cómo cobro una cuota?',
+    variantes: ['registrar un pago', 'me pagaron en efectivo'],
+    respuesta: ['Toca «Cobrar» junto al cliente.'],
+    pasos: ['Toca «Cobrar».', 'Elige «Efectivo».', 'Toca «Confirmar».'],
+    ir: { ruta: '/', texto: 'Ir a la ruta' },
+    guia: 'cobrar',
+    relacionados: ['deshacer-cobro'],
+  },
+  {
+    id: 'deshacer-cobro',
+    tema: 'cobros',
+    pregunta: '¿Cómo deshago un cobro?',
+    variantes: ['me equivoqué de cliente', 'anular un pago', 'borrar un cobro mal hecho'],
+    respuesta: ['En «Cobros» toca «Deshacer» y elige el motivo.'],
+    aviso: 'Hay un tiempo límite para deshacer.',
+    ir: { ruta: '/cobros', texto: 'Ir a Cobros' },
+  },
+  {
+    id: 'sin-senal',
+    tema: 'sin-senal',
+    pregunta: '¿Puedo cobrar sin internet?',
+    variantes: ['se queda sin señal', 'no tengo datos en la calle'],
+    respuesta: ['Sí. Lo que registres se envía cuando vuelve la señal.'],
+    publico: true,
+  },
+  {
+    id: 'olvide-pin',
+    tema: 'seguridad',
+    pregunta: '¿Qué hago si olvidé mi PIN?',
+    variantes: ['no me acuerdo de la clave'],
+    respuesta: ['Pide un PIN nuevo a tu administrador.'],
+    publico: true,
+  },
+  {
+    id: 'registrar-gasto',
+    tema: 'gastos',
+    pregunta: '¿Cómo anoto un gasto?',
+    variantes: ['poner la gasolina'],
+    respuesta: ['En «Gastos» escribe el monto y toca «Guardar gasto».'],
+  },
+  {
+    id: 'cliente-nuevo',
+    tema: 'clientes',
+    pregunta: '¿Cómo creo un cliente nuevo?',
+    variantes: ['agregar una persona a la que le voy a fiar'],
+    respuesta: ['En «Clientes» toca «Nuevo cliente».'],
+  },
+  {
+    id: 'crear-credito',
+    tema: 'creditos',
+    pregunta: '¿Cómo hago un crédito?',
+    variantes: ['hacer un préstamo', 'vender fiado'],
+    respuesta: ['Desde la ficha del cliente toca «Nuevo crédito».'],
+  },
+  {
+    id: 'precierre-caja',
+    tema: 'caja',
+    pregunta: '¿Cómo precierro la caja?',
+    variantes: ['entregar el dinero al final del día', 'terminar la jornada'],
+    respuesta: ['En «Caja» toca «Precerrar caja» y declara tu efectivo.'],
+    roles: ['cobrador'],
+  },
+  {
+    id: 'abrir-caja',
+    tema: 'caja',
+    pregunta: '¿Cómo abro la caja del día?',
+    variantes: ['dar la base al cobrador'],
+    respuesta: ['En «Caja» toca «Abrir caja» y pon la base.'],
+    roles: ['admin', 'supervisor'],
+  },
+  {
+    id: 'verificar-pago',
+    tema: 'verificacion',
+    pregunta: '¿Cómo apruebo un pago digital?',
+    variantes: ['revisar comprobantes', 'rechazar una transferencia'],
+    respuesta: ['En «Verificación» toca «Aprobar» o «Rechazar».'],
+    roles: ['admin', 'supervisor'],
+  },
+  {
+    id: 'exportar',
+    tema: 'reportes',
+    pregunta: '¿Cómo descargo un reporte en Excel?',
+    variantes: ['exportar la cartera'],
+    respuesta: ['En «Reportes» toca «Exportar».'],
+    roles: ['admin', 'supervisor'],
+  },
+  {
+    id: 'comprobante-whatsapp',
+    tema: 'cobros',
+    pregunta: '¿Cómo envío el recibo por WhatsApp?',
+    variantes: ['mandar el comprobante al cliente'],
+    respuesta: ['Después de cobrar toca «Enviar comprobante por WhatsApp».'],
+  },
+];
+
+export const GUIAS_FICTICIAS: Guia[] = [
+  {
+    id: 'cobrar',
+    titulo: 'Cobrar una cuota',
+    resumen: 'De la ruta al recibo.',
+    icono: 'money',
+    roles: ['cobrador', 'admin'],
+    pasos: [
+      { titulo: 'Abre Cobros', parrafos: ['Aquí ves lo cobrado.'], ruta: '/cobros', ancla: 'demo' },
+      {
+        titulo: 'Vuelve a Más',
+        parrafos: ['Fin del recorrido.'],
+        ruta: '/mas',
+        ancla: 'no-existe',
+      },
+    ],
+  },
+  {
+    id: 'cuadrar',
+    titulo: 'Cerrar la caja',
+    resumen: 'Al final del día.',
+    icono: 'dash',
+    roles: ['cobrador', 'admin'],
+    pasos: [{ titulo: 'Caja', parrafos: ['Declara el efectivo.'], ruta: '/caja' }],
+  },
+];

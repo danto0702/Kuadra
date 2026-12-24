@@ -26,7 +26,7 @@ interface Grupo {
 
 export function PaginaCobros() {
   const { soloLectura } = useSuscripcion();
-  const { db, entorno, api, sync } = useApp();
+  const { db, entorno, api, sync, contexto } = useApp();
   const config = useConfig();
   const { pagos, clientes, caja, org, filas } = useRuta();
   const deOficina = filas.flatMap((f) =>
@@ -110,7 +110,7 @@ export function PaginaCobros() {
         </Tarjeta>
       ) : null}
 
-      <Tarjeta className="ficha__bloque" aria-labelledby="cobros-hoy">
+      <Tarjeta className="ficha__bloque" aria-labelledby="cobros-hoy" data-tour="cobros-hoy">
         <h2 id="cobros-hoy" className="mas__subtitulo">
           Cobros de hoy
         </h2>
@@ -126,6 +126,8 @@ export function PaginaCobros() {
                 caja?.estado !== 'precerrada' &&
                 !enVerificacion &&
                 primero.estado !== 'rechazado' &&
+                // El servidor no deja que un supervisor anule lo que ya se envió.
+                !(contexto?.rol === 'supervisor' && g.pagos.some((p) => p.estado === 'subido')) &&
                 dentroDeVentana(primero, ventana, ahora);
               const estado = enVerificacion
                 ? 'Rechazado en verificación'

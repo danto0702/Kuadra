@@ -16,6 +16,12 @@ export interface TutorialProps {
   pasos: Paso[];
   escritorio: boolean;
   onCerrar(): void;
+  textoSaltar?: string;
+  textoFinal?: string;
+  /** Se llama con el botón final; sin esto, ese botón solo cierra. */
+  onTerminar?(): void;
+  /** Para los pasos con `ruta`. */
+  irA?(ruta: string): void;
   /** Sustituye a «Empezar» en el último paso y deja «Cerrar» como opción. */
   accionFinal?: { texto: string; hacer(): void };
 }
@@ -29,7 +35,52 @@ function medir(destino: string | undefined): Marco | null {
   return { top: r.top, left: r.left, width: r.width, height: r.height };
 }
 
-export function Tutorial({ pasos, escritorio, onCerrar, accionFinal }: TutorialProps) {
+/** Sitio mínimo para la tarjeta junto a lo resaltado. */
+const ALTO_TARJETA = 264;
+/** Cuánto se espera a que aparezca el elemento de una guía. */
+const ESPERA_ANCLA = 2000;
+
+function elementoVisible(ancla: string): HTMLElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${ancla}"]`)).find((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+}
+
+/** Lo visible del elemento; si es muy alto, se recorta para que la tarjeta no lo tape. */
+function medirAncla(ancla: string): Marco | null {
+  const r = elementoVisible(ancla)?.getBoundingClientRect();
+  if (!r) return null;
+  const alto = window.innerHeight;
+  const top = Math.max(r.top, 4);
+  const left = Math.max(r.left, 4);
+  const right = Math.min(r.right, window.innerWidth - 4);
+  let bottom = Math.min(r.bottom, alto - 4);
+  if (Math.max(top, alto - bottom) < ALTO_TARJETA) {
+    bottom = Math.min(bottom, Math.max(top + 48, alto - ALTO_TARJETA));
+  }
+  if (bottom <= top || right <= left) return null;
+  return { top, left, width: right - left, height: bottom - top };
+}
+
+/** Lleva el elemento cerca del borde de arriba, sin quedar bajo la cabecera. */
+function acercar(e: HTMLElement) {
+  const antes = e.style.scrollMarginTop;
+  e.style.scrollMarginTop = '112px';
+  e.scrollIntoView?.({ block: 'start', inline: 'nearest' });
+  e.style.scrollMarginTop = antes;
+}
+
+export function Tutorial({
+  pasos,
+  escritorio,
+  onCerrar,
+  accionFinal,
+  textoSaltar = 'Saltar tutorial',
+  textoFinal = 'Empezar',
+  onTerminar,
+  irA,
+}: TutorialProps) {
   const [indice, setIndice] = useState(0);
   const [marco, setMarco] = useState<Marco | null>(null);
   const raiz = useRef<HTMLDivElement>(null);
@@ -67,7 +118,43 @@ export function Tutorial({ pasos, escritorio, onCerrar, accionFinal }: TutorialP
 
   useEffect(() => titulo.current?.focus(), [indice]);
 
+  const navegar = useRef(irA);
+  navegar.current = irA;
+  const ruta = paso.ruta;
+  useEffect(() => {
+    if (ruta) navegar.current?.(ruta);
+  }, [ruta, indice]);
+
+  // Guías: la pantalla puede tardar en pintar el elemento; se espera y se vuelve a medir.
+  const ancla = paso.ancla;
   useLayoutEffect(() => {
+    if (!ancla) return;
+    const inicio = Date.now();
+    let visto = 0;
+    const actualizar = () => setMarco(medirAncla(ancla));
+    const revisar = () => {
+      const e = elementoVisible(ancla);
+      if (e) {
+        visto ||= Date.now();
+        // Mientras la pantalla se acomoda, se vuelve a llevar a su sitio.
+        if (Date.now() - visto < 500) acercar(e);
+      }
+      actualizar();
+      if (Date.now() - inicio > ESPERA_ANCLA) window.clearInterval(cada);
+    };
+    const cada = window.setInterval(revisar, 100);
+    revisar();
+    window.addEventListener('resize', actualizar);
+    window.addEventListener('scroll', actualizar, true);
+    return () => {
+      window.clearInterval(cada);
+      window.removeEventListener('resize', actualizar);
+      window.removeEventListener('scroll', actualizar, true);
+    };
+  }, [ancla, indice]);
+
+  useLayoutEffect(() => {
+    if (paso.ancla) return;
     const actualizar = () => setMarco(medir(paso.destino));
     // Un enlace del menú lateral puede quedar fuera de vista en pantallas bajas.
     if (paso.destino) {
@@ -86,13 +173,23 @@ export function Tutorial({ pasos, escritorio, onCerrar, accionFinal }: TutorialP
       window.removeEventListener('orientationchange', actualizar);
       window.removeEventListener('scroll', actualizar, true);
     };
-  }, [paso.destino, escritorio]);
+  }, [paso.destino, paso.ancla, escritorio]);
 
   // En móvil la tarjeta va encima del enlace resaltado de la barra inferior.
-  const sobreBarra = !escritorio && marco && marco.top > window.innerHeight / 2;
-  const posicion: CSSProperties = sobreBarra
+  // El botón de Pascalbot está abajo a la derecha también en PC, donde va la tarjeta.
+  const sobreBarra =
+    (!escritorio || paso.destino === 'pascalbot') && marco && marco.top > window.innerHeight / 2;
+  let posicion: CSSProperties = sobreBarra
     ? { bottom: window.innerHeight - marco.top + 12, maxHeight: marco.top - 24 }
     : {};
+  if (ancla && marco) {
+    // En una guía el elemento puede estar en cualquier parte: la tarjeta va donde haya más sitio.
+    const debajo = window.innerHeight - marco.top - marco.height;
+    posicion =
+      debajo >= marco.top
+        ? { top: marco.top + marco.height + 12, bottom: 'auto', maxHeight: debajo - 24 }
+        : { bottom: window.innerHeight - marco.top + 12, maxHeight: marco.top - 24 };
+  }
 
   return createPortal(
     <div ref={raiz} className="tour">
@@ -122,13 +219,16 @@ export function Tutorial({ pasos, escritorio, onCerrar, accionFinal }: TutorialP
             Paso {indice + 1} de {pasos.length}
           </p>
           <button type="button" className="tour__saltar" onClick={onCerrar}>
-            Saltar tutorial
+            {textoSaltar}
           </button>
         </div>
         <div className="tour__cuerpo">
           <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="tour__titulo">
             {paso.titulo}
           </h2>
+          {paso.imagen ? (
+            <img className="tour__imagen" src={paso.imagen} alt="Pascalbot saluda" />
+          ) : null}
           {paso.parrafos.map((p) => (
             <p key={p}>{p}</p>
           ))}
@@ -158,7 +258,7 @@ export function Tutorial({ pasos, escritorio, onCerrar, accionFinal }: TutorialP
               </Boton>
             </>
           ) : (
-            <Boton onClick={onCerrar}>Empezar</Boton>
+            <Boton onClick={onTerminar ?? onCerrar}>{textoFinal}</Boton>
           )}
         </div>
       </div>

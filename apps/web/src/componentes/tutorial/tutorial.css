@@ -81,6 +81,13 @@
 .tour__titulo:focus-visible {
   outline: 3px solid var(--ink);
 }
+.tour__imagen {
+  width: 88px;
+  height: 88px;
+  flex: none;
+  align-self: center;
+  object-fit: contain;
+}
 .tour__lista {
   margin: 0;
   padding-left: 22px;

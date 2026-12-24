@@ -11,15 +11,34 @@ export interface Paso {
   lista?: string[];
   /** Ruta del enlace de la navegación (`data-tour`) que se resalta. */
   destino?: string;
+  /** Pantalla a la que navega el paso (guías). */
+  ruta?: string;
+  /** Elemento de la pantalla que se resalta (`data-tour`), en las guías. */
+  ancla?: string;
+  imagen?: string;
 }
+
+const PASCALBOT = 'Si te pierdes, toca a Pascalbot: el botón redondo con su cara.';
 
 const SIN_SENAL = 'Trabaja aunque no haya señal';
 
 /** `demo`: el recorrido de la demostración, sin entrada ni instalación y con algo para probar. */
 export function pasosPara(rol: Rol, escritorio: boolean, demo = false): Paso[] {
   if (rol === 'bodeguero') return [];
-  if (demo) return pasosDemo(rol, pasosPara(rol, escritorio), escritorio);
+  const pasos = recorrido(rol, escritorio);
+  return conPascalbot(demo ? pasosDemo(rol, pasos, escritorio) : pasos);
+}
 
+/** El último paso presenta a Pascalbot y resalta su botón. */
+function conPascalbot(pasos: Paso[]): Paso[] {
+  return pasos.map((p, i) =>
+    i === pasos.length - 1
+      ? { ...p, parrafos: [...p.parrafos, PASCALBOT], destino: 'pascalbot' }
+      : p,
+  );
+}
+
+function recorrido(rol: Exclude<Rol, 'bodeguero'>, escritorio: boolean): Paso[] {
   /** En móvil las secciones secundarias están dentro de «Más». */
   const enBarra = (ruta: string) => escritorio || DESTINOS_PRINCIPALES.some((d) => d.ruta === ruta);
   const destino = (ruta: string) => (enBarra(ruta) ? ruta : '/mas');
@@ -34,6 +53,7 @@ export function pasosPara(rol: Rol, escritorio: boolean, demo = false): Paso[] {
       'En pocos pasos ves cómo entrar y moverte. Para repetirlo: «Más» → «Ver tutorial».',
     ],
     destino: '/mas',
+    imagen: '/pascalbot/saluda.webp',
   };
 
   const olvido =

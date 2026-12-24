@@ -81,7 +81,7 @@ export function PaginaGastos() {
         </p>
       ) : null}
       <form className="formulario" onSubmit={(e) => void guardar(e)} noValidate>
-        <fieldset className="opciones opciones--fila">
+        <fieldset className="opciones opciones--fila" data-tour="gasto-formulario">
           <legend className="campo__etiqueta">Categoría</legend>
           {CATEGORIAS_GASTO.map(([valor, texto]) => (
             <label key={valor} className={`opcion ${categoria === valor ? 'opcion--activa' : ''}`}>
@@ -136,6 +136,7 @@ export function PaginaGastos() {
           </p>
         ) : null}
         <Boton
+          data-tour="gasto-guardar"
           type="submit"
           cargando={guardando}
           disabled={soloLectura || !caja || caja.estado === 'precerrada'}
@@ -144,7 +145,7 @@ export function PaginaGastos() {
         </Boton>
       </form>
 
-      <Tarjeta className="ficha__bloque" aria-labelledby="gastos-lista">
+      <Tarjeta className="ficha__bloque" aria-labelledby="gastos-lista" data-tour="gasto-lista">
         <h2 id="gastos-lista" className="mas__subtitulo">
           Gastos de este teléfono
         </h2>

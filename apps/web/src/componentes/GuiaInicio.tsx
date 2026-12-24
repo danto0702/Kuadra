@@ -9,7 +9,7 @@ import { Boton, Icono, Tarjeta } from '../ui';
 
 const PASOS: Array<[keyof EstadoInicio, string, string]> = [
   ['ruta', 'Crea tu primera ruta', '/configuracion/rutas'],
-  ['cobrador', 'Ponle cobrador a la ruta (puedes ser tú)', '/configuracion/personas'],
+  ['cobrador', 'Ponle cobrador a la ruta (puedes ser tú)', '/configuracion/rutas'],
   ['plantilla', 'Crea una plantilla de crédito', '/configuracion/plantillas'],
   ['cliente', 'Registra tu primer cliente', '/clientes/nuevo'],
   ['credito', 'Crea el primer crédito desde la ficha del cliente', '/clientes'],

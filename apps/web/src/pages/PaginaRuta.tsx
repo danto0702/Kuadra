@@ -24,10 +24,13 @@ export function FilaCliente({
   fila,
   puedeCobrar,
   onCobrar,
+  tour,
 }: {
   fila: FilaRuta;
   puedeCobrar: boolean;
   onCobrar(f: FilaRuta): void;
+  /** Solo la primera fila con cobro lleva el ancla de las guías. */
+  tour?: boolean;
 }) {
   const { soloLectura } = useSuscripcion();
   const nombre = nombreCliente(fila);
@@ -74,6 +77,7 @@ export function FilaCliente({
           icono="money"
           disabled={!puedeCobrar || soloLectura}
           aria-label={`Cobrar a ${nombre}`}
+          data-tour={tour ? 'ruta-cobrar' : undefined}
           onClick={() => onCobrar(fila)}
         >
           Cobrar
@@ -94,6 +98,7 @@ export function PaginaRuta() {
 
   const visibles = useMemo(() => filtrarFilas(filas, consulta), [filas, consulta]);
   const mostradas = visibles.slice(0, limite);
+  const primera = mostradas.find((f) => f.credito && f.saldoTotal > 0);
   const avance =
     resumen.esperado > 0
       ? Math.min(100, Math.round((resumen.cobrado / resumen.esperado) * 100))
@@ -161,7 +166,7 @@ export function PaginaRuta() {
         </p>
       ) : null}
 
-      <section className="avance" aria-label="Avance del día">
+      <section className="avance" aria-label="Avance del día" data-tour="ruta-avance">
         <p>
           Cobrado hoy <strong className="cifra">{pesosTxt(resumen.cobrado)}</strong> de{' '}
           <strong className="cifra">{pesosTxt(resumen.esperado)}</strong> esperado
@@ -241,6 +246,7 @@ export function PaginaRuta() {
             fila={f}
             puedeCobrar={caja !== null && caja.estado !== 'precerrada'}
             onCobrar={setCobrando}
+            tour={f === primera}
           />
         ))}
       </ul>

@@ -159,12 +159,22 @@ function Reportes() {
     <>
       <div className="ruta__cabeza">
         <h1 className="pagina__titulo">Reportes</h1>
-        <Boton variante="secundario" icono="doc" onClick={() => setExportando(true)}>
+        <Boton
+          variante="secundario"
+          icono="doc"
+          onClick={() => setExportando(true)}
+          data-tour="reportes-exportar"
+        >
           Exportar
         </Boton>
       </div>
 
-      <div className="filtros" role="group" aria-label="Filtros del reporte">
+      <div
+        className="filtros"
+        role="group"
+        aria-label="Filtros del reporte"
+        data-tour="reportes-filtros"
+      >
         <label className="campo">
           <span className="campo__etiqueta">Periodo</span>
           <select
@@ -299,7 +309,11 @@ function Contenido({ vista, cargando, zona }: { vista: Vista; cargando: boolean;
         </p>
       ) : null}
 
-      <Tarjeta className="reportes__bloque" aria-labelledby="rep-periodo">
+      <Tarjeta
+        className="reportes__bloque"
+        aria-labelledby="rep-periodo"
+        data-tour="reportes-periodo"
+      >
         <h2 id="rep-periodo" className="mas__subtitulo">
           Periodo: {rango}
         </h2>
@@ -342,7 +356,11 @@ function Contenido({ vista, cargando, zona }: { vista: Vista; cargando: boolean;
         <GraficaRecaudo serie={d.serie} />
       </Tarjeta>
 
-      <Tarjeta className="reportes__bloque" aria-labelledby="rep-cartera">
+      <Tarjeta
+        className="reportes__bloque"
+        aria-labelledby="rep-cartera"
+        data-tour="reportes-cartera"
+      >
         <h2 id="rep-cartera" className="mas__subtitulo">
           Cartera hoy
         </h2>

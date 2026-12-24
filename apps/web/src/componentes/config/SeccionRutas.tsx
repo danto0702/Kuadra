@@ -20,6 +20,7 @@ export function SeccionRutas() {
       <Boton
         icono="route"
         className="config__accion"
+        data-tour="config-nueva-ruta"
         disabled={!enLinea || soloLectura}
         onClick={() => setEditando('nueva')}
       >

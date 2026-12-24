@@ -224,7 +224,7 @@ function Bandeja({ orgId }: { orgId: string }) {
 
   return (
     <>
-      <div className="ruta__cabeza">
+      <div className="ruta__cabeza" data-tour="verificacion-cabeza">
         <h1 className="pagina__titulo">Verificación</h1>
         <div className="bandeja__cabeza">
           {items ? (

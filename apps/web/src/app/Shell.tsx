@@ -67,6 +67,10 @@ export function Shell() {
             <Enlaces destinos={destinosPara(DESTINOS_ESCRITORIO, contexto?.rol)} />
           </nav>
           <div className="lateral__pie">
+            <NavLink to="/ayuda" className="nav__enlace lateral__ayuda">
+              <Icono id="book" />
+              <span>Ayuda</span>
+            </NavLink>
             <IndicadorPendientes pendientes={pendientes} rechazados={rechazados} />
             <IndicadorConexion />
           </div>

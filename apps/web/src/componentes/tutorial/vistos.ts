@@ -1,3 +1,5 @@
+import { CLAVE_GUIAS_DEMO } from '../../ayuda/vistas';
+
 /** Quién ya vio el tutorial en este dispositivo: solo identificador de perfil y rol. */
 const CLAVE = 'kuadra.tutorial';
 /** La demostración lleva su cuenta aparte: se borra cada vez que alguien elige un perfil. */
@@ -38,6 +40,7 @@ export function olvidarTutoriales(): void {
   enMemoria.clear();
   try {
     window.localStorage.removeItem(CLAVE_DEMO);
+    window.localStorage.removeItem(CLAVE_GUIAS_DEMO);
   } catch {
     // Sin almacenamiento no había nada guardado.
   }
