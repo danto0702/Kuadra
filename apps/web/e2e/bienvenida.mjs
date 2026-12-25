@@ -280,7 +280,10 @@ export async function e2eDemo(navegador, ok, sinDesbordamiento) {
     await pagina.keyboard.press('Escape');
     await pagina.getByRole('dialog').waitFor({ state: 'detached' });
     await seccion('Cobros').click();
-    await pagina.getByText('Sin enviar', { exact: true }).waitFor();
+    // Con señal sale apenas se confirma: ya figura enviado, uno más que antes.
+    await filas.nth(antes).waitFor();
+    assert.equal(await filas.count(), antes + 1);
+    assert.equal(await pagina.getByText('Sin enviar', { exact: true }).count(), 0);
     await cambiar();
     await elegir(/^Dueño/);
     await pagina.getByRole('button', { name: 'Saltar tutorial' }).click({ timeout: 15000 });

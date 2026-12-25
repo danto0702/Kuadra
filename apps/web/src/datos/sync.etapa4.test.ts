@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiSimulada, ID_ORG, idRuta } from './apiSimulada';
-import { registrarCobro } from './operaciones';
+import { deshacerCobro, registrarCobro } from './operaciones';
 import { dbNueva } from './pruebas';
 import { construirRuta } from './ruta';
-import { reemplazarEstado, Sincronizador } from './sync';
+import { MENSAJE_ENVIANDO, TOPE_ESPERA_ENVIO_MS, reemplazarEstado, Sincronizador } from './sync';
 import { hoyISO } from './reloj';
 
 async function preparar() {
@@ -20,7 +20,7 @@ async function preparar() {
   await reemplazarEstado(db, datos);
   const sync = new Sincronizador({ db, api, enLinea: () => true });
   const credito = datos.creditos[0]!;
-  const cobrar = () =>
+  const cobrar = (referencia = 'FOTO-1') =>
     registrarCobro(
       { db },
       {
@@ -32,7 +32,7 @@ async function preparar() {
             monto: 5000,
             cuenta_destino: 'negocio',
             banco: 'Nequi',
-            referencia: 'FOTO-1',
+            referencia,
             foto: new Blob(['x'], { type: 'image/webp' }),
           },
         ],
@@ -71,6 +71,73 @@ describe('fase 2: fotos', () => {
     expect(await t.db.fotos.count()).toBe(0);
     expect(subir).toHaveBeenCalledTimes(2);
     expect(t.api.recibidos.pagos).toHaveLength(1);
+  });
+});
+
+describe('envío inmediato', () => {
+  /** El servidor recibe el pago y no responde hasta soltarlo. */
+  function frenar(t: Awaited<ReturnType<typeof preparar>>) {
+    let soltar = () => {};
+    const freno = new Promise<void>((r) => {
+      soltar = r;
+    });
+    const insertar = t.api.insertar.bind(t.api);
+    const espia = vi.spyOn(t.api, 'insertar').mockImplementation(async (...a) => {
+      const r = await insertar(...a);
+      await freno;
+      return r;
+    });
+    return { espia, soltar: () => soltar() };
+  }
+
+  it('un cobro hecho durante otro envío también sale, y cada uno una sola vez', async () => {
+    const t = await preparar();
+    const f = frenar(t);
+    await t.cobrar('A-1');
+    const uno = t.sync.enviarYa();
+    await vi.waitFor(() => expect(f.espia).toHaveBeenCalledTimes(1));
+    await t.cobrar('A-2');
+    const dos = t.sync.enviarYa();
+    f.soltar();
+    await Promise.all([uno, dos]);
+    expect(t.api.recibidos.pagos.map((p) => p.referencia)).toEqual(['A-1', 'A-2']);
+    expect(await t.db.outbox.where('estado').equals('pendiente').count()).toBe(0);
+  });
+
+  it('deshacer con el cobro en camino espera y lo anula en el servidor', async () => {
+    const t = await preparar();
+    const f = frenar(t);
+    const { grupo_pago_id, pagos } = await t.cobrar();
+    void t.sync.enviarYa();
+    await vi.waitFor(() => expect(f.espia).toHaveBeenCalledTimes(1));
+    const rpc = vi.spyOn(t.api, 'rpc');
+    const deshecho = t.sync.sinEnviar(() =>
+      deshacerCobro({ db: t.db }, t.api, grupo_pago_id, 'Monto equivocado'),
+    );
+    f.soltar();
+    await deshecho;
+    expect(rpc).toHaveBeenCalledWith('anular_pago', {
+      p_pago_id: pagos[0]!.id,
+      p_motivo: 'Monto equivocado',
+    });
+    expect(t.sync.detenida).toBe(false);
+  });
+
+  it('si el envío no termina, avisa y no borra nada', async () => {
+    const t = await preparar();
+    const f = frenar(t);
+    const { pagos } = await t.cobrar();
+    void t.sync.enviarYa();
+    await vi.waitFor(() => expect(f.espia).toHaveBeenCalledTimes(1));
+    vi.useFakeTimers();
+    const accion = vi.fn(async () => undefined);
+    const r = expect(t.sync.sinEnviar(accion)).rejects.toThrow(MENSAJE_ENVIANDO);
+    await vi.advanceTimersByTimeAsync(TOPE_ESPERA_ENVIO_MS);
+    vi.useRealTimers();
+    await r;
+    expect(accion).not.toHaveBeenCalled();
+    expect(await t.db.pagos.get(pagos[0]!.id)).toBeDefined();
+    f.soltar();
   });
 });
 

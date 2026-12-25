@@ -1,6 +1,7 @@
 import { ErrorApi } from './api';
 import type { ApiKuadra } from './api';
 import { prepararCliente } from './busqueda';
+import { ErrorNegocio } from './operaciones';
 import { ErrorBaseBloqueada, ignorarBloqueo } from '../seguridad/cifradoLocal';
 import type { KuadraDB } from './db';
 import { relojSistema } from './reloj';
@@ -29,6 +30,10 @@ export const MENSAJE_REFERENCIA_DUPLICADA = 'Referencia ya registrada';
 const ESPERA_BASE_MS = 2_000;
 const ESPERA_MAX_MS = 5 * 60_000;
 export const INTERVALO_AUTOMATICO_MS = 60_000;
+/** Lo máximo que «Deshacer» espera a un envío en curso. */
+export const TOPE_ESPERA_ENVIO_MS = 15_000;
+export const MENSAJE_ENVIANDO =
+  'El cobro se está enviando y la señal está lenta. Inténtalo de nuevo en un momento.';
 
 export type EstadoSync = 'inactivo' | 'sincronizando' | 'sin_conexion' | 'error';
 
@@ -142,6 +147,27 @@ export class Sincronizador {
     };
   }
 
+  /**
+   * Corre algo que retira registros de la cola sin ningún envío a la vez: si uno va en camino, se
+   * espera a saber si llegó. Así nunca se borra del teléfono un cobro que el servidor ya tiene.
+   */
+  async sinEnviar<T>(accion: () => Promise<T>): Promise<T> {
+    let tope: ReturnType<typeof setTimeout> | undefined;
+    const demora = new Promise<'demora'>((listo) => {
+      tope = setTimeout(() => listo('demora'), TOPE_ESPERA_ENVIO_MS);
+    });
+    const espera = this.suspender();
+    try {
+      if ((await Promise.race([espera, demora])) === 'demora') {
+        throw new ErrorNegocio(MENSAJE_ENVIANDO);
+      }
+      return await accion();
+    } finally {
+      clearTimeout(tope);
+      this.suspendido = false;
+    }
+  }
+
   private enLinea(): boolean {
     return this.op.enLinea
       ? this.op.enLinea()
@@ -160,6 +186,15 @@ export class Sincronizador {
       this.enVuelo = null;
     });
     return this.enVuelo;
+  }
+
+  /**
+   * Envía lo recién guardado sin esperar el siguiente minuto. Si ya hay un envío en curso, su lista
+   * es anterior: se espera y se hace otro. Respeta la espera de reintento.
+   */
+  async enviarYa(): Promise<void> {
+    await this.enVuelo?.catch(() => undefined);
+    if (!this.detenida) await this.sincronizar();
   }
 
   /** Espera la sincronización en curso (pudo empezar antes del cambio) y descarga de nuevo. */

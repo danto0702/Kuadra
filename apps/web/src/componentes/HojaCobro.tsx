@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useApp, useConfig, useOrg } from '../app/contexto';
+import { useApp, useConfig, useEstadoSync, useOrg, useReconectar } from '../app/contexto';
 import { useAhora } from '../app/useRuta';
 import { enlaceWhatsApp, textoComprobante } from '../datos/comprobante';
 import { aEntero, fechaCorta, pesosTxt } from '../datos/formato';
@@ -19,7 +19,7 @@ import { cruzarPartes, repartirCobro } from '@kuadra/dominio';
 import { RepartoCreditos } from './RepartoCreditos';
 import type { CuentaDestino, PagoLocal } from '../datos/tipos';
 import { obtenerUbicacion } from '../datos/ubicacion';
-import { Boton, Casilla, Hoja, Icono, CampoTexto, TecladoNumerico } from '../ui';
+import { Boton, Casilla, Hoja, Icono, CampoTexto, TecladoNumerico, useEnLinea } from '../ui';
 import { AccionesPdf } from './AccionesPdf';
 import { PantallaQr } from './PantallaQr';
 import { useModuloPdf } from './useModuloPdf';
@@ -250,6 +250,8 @@ export function HojaCobro({
         saldoCredito,
       });
       onRegistrado?.();
+      // Con señal sale ya. El supervisor no puede anular lo enviado: conserva el margen del minuto.
+      if (contexto?.rol !== 'supervisor') void sync.enviarYa().catch(() => undefined);
       setResultado({
         grupo: r.grupo_pago_id,
         total: monto,
@@ -288,7 +290,7 @@ export function HojaCobro({
           esSupervisor={contexto?.rol === 'supervisor'}
           onListo={onCerrar}
           onDeshacer={async (motivo) => {
-            await deshacerCobro(entorno, api, resultado.grupo, motivo);
+            await sync.sinEnviar(() => deshacerCobro(entorno, api, resultado.grupo, motivo));
             // Lo anulado en el servidor vuelve al saldo con la siguiente descarga: se pide ya.
             void sync.descargarFresca();
           }}
@@ -604,6 +606,16 @@ function Exito({
   });
   const hayDigital = resultado.partes.some((p) => p.metodo === 'digital');
   const subido = (pagos ?? []).length > 0 && (pagos ?? []).every((p) => p.estado === 'subido');
+  const enLinea = useEnLinea();
+  const estadoSync = useEstadoSync();
+  const reconectar = useReconectar();
+  const espera = reconectar
+    ? 'Se enviará cuando vuelvas a conectar tu cuenta.'
+    : !enLinea || estadoSync === 'error' || estadoSync === 'sin_conexion'
+      ? 'Se enviará cuando haya señal.'
+      : esSupervisor
+        ? 'Se envía solo en un momento.'
+        : 'Enviando…';
   const rechazado = (pagos ?? []).find((p) => p.estado === 'rechazado');
   const primero = pagos?.[0];
   const puedeDeshacer =
@@ -656,7 +668,7 @@ function Exito({
           ? `No se pudo guardar en el servidor: ${rechazado.mensaje ?? 'rechazado'}.`
           : subido
             ? 'Enviado al servidor.'
-            : 'Guardado en este teléfono. Se enviará cuando haya señal.'}
+            : `Guardado en este teléfono. ${espera}`}
         {hayDigital && !rechazado ? ' La parte digital queda “Por verificar”.' : ''}
       </p>
       {rechazado ? (

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { montarApp, montarConSesion, teclearPin } from '../test/montar';
 
 describe('acceso', () => {
@@ -98,7 +98,7 @@ describe('Más: cerrar sesión y borrar datos', () => {
 });
 
 describe('cobro', () => {
-  it('cobra en efectivo en 3 toques y deja el pago en la cola', async () => {
+  it('cobra en efectivo en 3 toques y, con señal, el pago sale enseguida', async () => {
     const { db } = await montarConSesion('/');
     const botones = await screen.findAllByRole('button', { name: /^Cobrar a/ });
     let toques = 0;
@@ -111,7 +111,8 @@ describe('cobro', () => {
     toques += 1;
     await screen.findByRole('heading', { name: 'Cobro registrado' });
     expect(toques).toBe(3);
-    expect(await db.outbox.where('estado').equals('pendiente').count()).toBe(1);
+    expect(await screen.findByText(/Enviado al servidor/)).toBeInTheDocument();
+    expect(await db.outbox.where('estado').equals('pendiente').count()).toBe(0);
     expect(screen.getByRole('link', { name: /Enviar comprobante por WhatsApp/ })).toHaveAttribute(
       'href',
       expect.stringContaining('https://wa.me/57'),
@@ -119,16 +120,20 @@ describe('cobro', () => {
     expect(await screen.findByRole('button', { name: 'Deshacer' })).toBeInTheDocument();
   });
 
-  it('Deshacer antes de subir quita el cobro de la cola', async () => {
+  it('sin señal queda en la cola, y Deshacer lo quita de ahí', async () => {
+    const linea = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { db } = await montarConSesion('/');
     await userEvent.click((await screen.findAllByRole('button', { name: /^Cobrar a/ }))[0]!);
     const hoja = await screen.findByRole('dialog');
     await userEvent.click(within(hoja).getByRole('button', { name: 'Efectivo' }));
     await userEvent.click(within(hoja).getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByText(/Se enviará cuando haya señal/)).toBeInTheDocument();
+    expect(await db.outbox.where('estado').equals('pendiente').count()).toBe(1);
     await userEvent.click(await screen.findByRole('button', { name: 'Deshacer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await db.outbox.count()).toBe(0);
     expect(await db.pagos.where('estado').equals('pendiente').count()).toBe(0);
+    linea.mockRestore();
   });
 
   it('el pago digital exige cuenta, banco y referencia', async () => {

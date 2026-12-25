@@ -72,7 +72,7 @@ export function PaginaCobros() {
     if (!deshaciendo) return;
     setError(null);
     try {
-      await deshacerCobro(entorno, api, deshaciendo.id, motivo);
+      await sync.sinEnviar(() => deshacerCobro(entorno, api, deshaciendo.id, motivo));
       void sync.descargarFresca();
       setDeshaciendo(null);
     } catch (err) {

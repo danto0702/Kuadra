@@ -159,8 +159,7 @@ async function variosCreditos(pagina, sufijo, ok, sinDesbordamiento) {
   await hoja.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await hoja.getByRole('heading', { name: 'Cobro registrado' }).waitFor();
   assert.equal(await hoja.getByTestId('reparto-hecho').locator('li').count(), 2);
-  // La app envía sola cada minuto o al volver la señal: aquí se adelanta.
-  await pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+  // Con señal el cobro sale apenas se confirma.
   await hoja.getByText('Enviado al servidor.').waitFor({ timeout: 15000 });
   const enviados = await pagina.evaluate(
     (n) => window.__kuadraDemo.recibidos.pagos.slice(n),

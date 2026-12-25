@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { montarConSesion } from '../test/montar';
 
-/** Cobra al primer cliente, marca el cobro como enviado y deja la hoja de éxito abierta. */
+/** Cobra al primer cliente, espera el envío y deja la hoja de éxito abierta. */
 async function cobrarYEnviar(rol: 'cobrador' | 'supervisor' | 'admin') {
   const { db } = await montarConSesion('/', { api: { rol } });
   await userEvent.click((await screen.findAllByRole('button', { name: /^Cobrar a/ }))[0]!);
@@ -11,8 +11,13 @@ async function cobrarYEnviar(rol: 'cobrador' | 'supervisor' | 'admin') {
   await userEvent.click(within(hoja).getByRole('button', { name: 'Efectivo' }));
   await userEvent.click(within(hoja).getByRole('button', { name: 'Confirmar' }));
   await screen.findByRole('button', { name: 'Deshacer' });
-  const pago = (await db.pagos.where('estado').equals('pendiente').first())!;
-  await db.pagos.put({ ...pago, estado: 'subido' });
+  if (rol === 'supervisor') {
+    // No sale de una: el servidor no le deja anular lo enviado.
+    await screen.findByText(/Se envía solo en un momento/);
+    const pago = (await db.pagos.where('estado').equals('pendiente').first())!;
+    await db.pagos.put({ ...pago, estado: 'subido' });
+  }
+  await screen.findByText(/Enviado al servidor/);
   return db;
 }
 

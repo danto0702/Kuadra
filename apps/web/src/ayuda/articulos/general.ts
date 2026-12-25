@@ -34,7 +34,7 @@ export const GENERAL: Articulo[] = [
       'sincronisar',
     ],
     respuesta: [
-      'Mira el indicador: «Todo enviado» o cuántos hay «sin enviar». Se envían solos cuando vuelve la señal.',
+      'Mira el indicador: «Todo enviado» o cuántos hay «sin enviar». Con señal, un cobro sale apenas lo confirmas; sin señal, se envía solo cuando vuelve.',
       'Puedes forzarlo con «Sincronizar» en «Ruta» o «Sincronizar ahora» en «Más». No cierres sesión con cosas sin enviar.',
     ],
     ir: { ruta: '/mas', texto: 'Ir a Más' },

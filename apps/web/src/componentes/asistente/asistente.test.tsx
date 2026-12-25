@@ -59,9 +59,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Pagos que ya estaban al abrir la ruta. */
+let alEntrar = new Set<string>();
+
 async function entrar(opciones: Parameters<typeof montarConSesion>[1] = {}) {
   const m = await montarConSesion('/', { ...opciones, api: { rol: 'cobrador', ...opciones.api } });
   await screen.findByTestId('asistente-faltan');
+  alEntrar = new Set((await m.db.pagos.toArray()).map((p) => p.id));
   return m;
 }
 
@@ -91,8 +95,9 @@ async function escribir(frase: string) {
   await userEvent.type(screen.getByLabelText('Escribe la frase'), `${frase}{Enter}`);
 }
 
+/** Los registrados en la prueba, se hayan enviado ya o no. */
 const nuevos = async (db: KuadraDB) =>
-  (await db.pagos.toArray()).filter((p) => p.estado === 'pendiente');
+  (await db.pagos.toArray()).filter((p) => !alEntrar.has(p.id));
 
 /** Todo lo guardado, ya descifrado. */
 async function todoLoGuardado(db: KuadraDB) {

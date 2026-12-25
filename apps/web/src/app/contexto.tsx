@@ -18,6 +18,7 @@ import type { KuadraDB } from '../datos/db';
 import { ColaDecisiones } from '../datos/decisiones';
 import { guardarSuscripcion, haySinSubir } from '../datos/suscripcion';
 import { reemplazarEstado, Sincronizador } from '../datos/sync';
+import type { EstadoSync } from '../datos/sync';
 import type {
   ContextoActivo,
   ContextoOrg,
@@ -664,6 +665,14 @@ export function useReconectar(): boolean {
   return useSyncExternalStore(
     useCallback((avisar: () => void) => sync.suscribir(avisar), [sync]),
     () => sync.reconectar,
+  );
+}
+/** Estado del envío, para decir con verdad qué pasa con lo recién guardado. */
+export function useEstadoSync(): EstadoSync {
+  const { sync } = useApp();
+  return useSyncExternalStore(
+    useCallback((avisar: () => void) => sync.suscribir(avisar), [sync]),
+    () => sync.estado,
   );
 }
 export function useOrg(): Organizacion | undefined {
