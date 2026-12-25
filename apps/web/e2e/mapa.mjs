@@ -88,11 +88,8 @@ export async function e2eMapa(navegador, ok, sinDesbordamiento) {
   assert.ok(conPin >= 10 && conPin < inicial.length, `${conPin} pines, ${inicial.length} paradas`);
   const caja = await m.locator('.pin-mapa').first().boundingBox();
   assert.ok(caja.width >= 48 && caja.height >= 48, `pin ${caja.width}x${caja.height}`);
-  assert.ok(Number(await m.getByTestId('lienzo').getAttribute('data-puntos-linea')) === conPin);
-  await m
-    .getByText(/en línea recta/)
-    .first()
-    .waitFor();
+  // No se dibujan rectas entre paradas: no son un recorrido por las calles.
+  assert.equal(await m.getByText(/en línea recta/i).count(), 0);
   await sinDesbordamiento(m, 'mapa 390');
   await captura(m, 'mapa-movil');
   ok(`mapa: ${inicial.length} paradas, ${conPin} pines >= 48 px, atribución y sin desbordamiento`);
@@ -259,9 +256,9 @@ export async function e2eMapa(navegador, ok, sinDesbordamiento) {
     const [n] = await nombres(p);
     await p.getByRole('button', { name: `Bajar ${n}`, exact: true }).click();
     await esperarOrden(p, [antes[1], antes[0], ...antes.slice(2)]);
-    assert.ok(Number(await p.getByTestId('lienzo').getAttribute('data-puntos-linea')) > 1);
+    assert.ok((await p.locator('.pin-mapa').count()) > 1);
     await sinDesbordamiento(p, 'mapa sin fondo 390');
-    ok('proveedor del mapa bloqueado: aviso, pines, línea y orden siguen funcionando');
+    ok('proveedor del mapa bloqueado: aviso, pines y orden siguen funcionando');
     await c.close();
   }
 

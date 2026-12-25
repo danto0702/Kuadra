@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useLayoutEffect, useMemo, useRef, useState }
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { aplicarOrden, longitudRecorrido, optimizarRecorrido } from '@kuadra/dominio';
+import { aplicarOrden, optimizarRecorrido } from '@kuadra/dominio';
 import { useApp } from '../app/contexto';
 import { esGestion } from '../app/destinos';
 import { useRuta } from '../app/useRuta';
@@ -92,7 +92,6 @@ export function PaginaMapa() {
       }),
     [paradas],
   );
-  const metros = longitudRecorrido(ubicadas, { base, circuito });
 
   const pines = useMemo(
     () =>
@@ -115,12 +114,6 @@ export function PaginaMapa() {
       }),
     [paradas, tocados],
   );
-  const linea = useMemo(() => {
-    const puntos = ubicadas.map((p): [number, number] => [p.lng, p.lat]);
-    if (base) puntos.unshift([base.lng, base.lat]);
-    if (base && circuito) puntos.push([base.lng, base.lat]);
-    return puntos.length > 1 ? puntos : [];
-  }, [ubicadas, base, circuito]);
 
   // Tras reordenar, el foco vuelve al mismo botón de la misma parada.
   const clave = ids.join();
@@ -349,7 +342,6 @@ export function PaginaMapa() {
                 <Lienzo
                   pines={pines}
                   base={base}
-                  linea={linea}
                   onPin={alPin}
                   onPunto={alPunto}
                   onEstado={setEstadoMapa}
@@ -369,9 +361,6 @@ export function PaginaMapa() {
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
               OpenStreetMap
             </a>
-          </p>
-          <p className="mapa__distancia">
-            Recorrido: <strong className="cifra">{distanciaTxt(metros)}</strong> en línea recta
           </p>
         </div>
 

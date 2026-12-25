@@ -1,7 +1,7 @@
 /** Lienzo de MapLibre. Se carga aparte (React.lazy): es la única parte que trae la librería. */
 import { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
+import type { StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { EstadoPin } from '../../datos/mapa';
 import type { PuntoPartida } from '../../datos/tipos';
@@ -10,7 +10,7 @@ export const ESTILO_MAPA =
   import.meta.env.VITE_MAPA_ESTILO ?? 'https://tiles.openfreemap.org/styles/positron';
 const ESPERA_ESTILO_MS = 6000;
 
-/** Fondo neutro local: los pines y la línea funcionan sin descargar nada. */
+/** Fondo neutro local: los pines funcionan sin descargar nada. */
 const SIN_FONDO: StyleSpecification = {
   version: 8,
   sources: {},
@@ -32,8 +32,6 @@ export type EstadoLienzo = 'listo' | 'sin_fondo' | 'no_disponible';
 export interface LienzoProps {
   pines: Pin[];
   base: PuntoPartida | null;
-  /** Coordenadas [lng, lat] de la línea recta que une las paradas. */
-  linea: Array<[number, number]>;
   onPin(id: string): void;
   onPunto(punto: { lat: number; lng: number }): void;
   onEstado(estado: EstadoLienzo): void;
@@ -82,7 +80,6 @@ function pintarPin(el: HTMLElement, pin: Pin): void {
 export default function Lienzo(props: LienzoProps) {
   const caja = useRef<HTMLDivElement>(null);
   const [mapa, setMapa] = useState<maplibregl.Map | null>(null);
-  const [capaLista, setCapaLista] = useState(0);
   const marcadores = useRef(new Map<string, maplibregl.Marker>());
   const marcadorBase = useRef<maplibregl.Marker | null>(null);
   const encuadre = useRef('');
@@ -119,7 +116,6 @@ export default function Lienzo(props: LienzoProps) {
       m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
       m.on('style.load', () => {
         cargado = true;
-        setCapaLista((n) => n + 1);
         avisos.current.onEstado(sinFondo ? 'sin_fondo' : 'listo');
       });
       m.on('error', () => {
@@ -157,7 +153,7 @@ export default function Lienzo(props: LienzoProps) {
     };
   }, []);
 
-  const { pines, base, linea } = props;
+  const { pines, base } = props;
 
   useEffect(() => {
     if (!mapa) return;
@@ -213,34 +209,5 @@ export default function Lienzo(props: LienzoProps) {
     }
   }, [mapa, pines, base]);
 
-  useEffect(() => {
-    if (!mapa || capaLista === 0) return;
-    const datos = {
-      type: 'Feature' as const,
-      properties: {},
-      geometry: { type: 'LineString' as const, coordinates: linea },
-    };
-    const fuente = mapa.getSource<GeoJSONSource>('recorrido');
-    if (fuente) {
-      fuente.setData(datos);
-      return;
-    }
-    mapa.addSource('recorrido', { type: 'geojson', data: datos });
-    mapa.addLayer({
-      id: 'recorrido',
-      type: 'line',
-      source: 'recorrido',
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#1f1f1f', 'line-width': 3, 'line-dasharray': [2, 2] },
-    });
-  }, [mapa, capaLista, linea]);
-
-  return (
-    <div
-      ref={caja}
-      className="mapa__lienzo"
-      data-testid="lienzo"
-      data-puntos-linea={linea.length}
-    />
-  );
+  return <div ref={caja} className="mapa__lienzo" data-testid="lienzo" />;
 }

@@ -8,8 +8,8 @@
 - **Sin señal:** se reordena y ubica igual; se envía al volver. Gana el cambio más reciente.
 
 ## Límites
-- Las distancias son **en línea recta**: no hay calles, tiempos ni promesa de ahorro. El orden por cercanía es una aproximación, no el óptimo garantizado.
-- Sin mapa de fondo (sin señal y sin caché, o proveedor bloqueado) se ven pines, línea y lista sobre fondo neutro. Solo queda en caché lo que ya se miró (hasta 600 archivos, 30 días); no se precargan zonas. La caché solo cubre `tiles.openfreemap.org`.
+- **No se dibuja una línea entre las paradas** ni un total de kilómetros: serían rectas que atraviesan manzanas. El orden por cercanía sí compara distancias **en línea recta**: no hay calles, tiempos ni promesa de ahorro. El orden por cercanía es una aproximación, no el óptimo garantizado.
+- Sin mapa de fondo (sin señal y sin caché, o proveedor bloqueado) se ven pines y lista sobre fondo neutro. Solo queda en caché lo que ya se miró (hasta 600 archivos, 30 días); no se precargan zonas. La caché solo cubre `tiles.openfreemap.org`.
 - "Último en escribir gana" usa el reloj del teléfono (recortado a la hora del servidor).
 - Un dispositivo sin WebGL no dibuja el mapa; la lista sigue completa.
 - Aplica la migración `20261222000900` antes de publicar la app. Mientras no esté, los cambios del mapa quedan en cola.
