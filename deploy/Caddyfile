@@ -14,7 +14,7 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
-		Permissions-Policy "geolocation=(self), camera=(self), publickey-credentials-get=(self), publickey-credentials-create=(self), microphone=(), payment=(), usb=()"
+		Permissions-Policy "geolocation=(self), camera=(self), publickey-credentials-get=(self), publickey-credentials-create=(self), microphone=(self), payment=(), usb=()"
 		# Quitar al lanzar: los textos legales aún son borradores y no deben salir en buscadores.
 		X-Robots-Tag "noindex, nofollow"
 		-Server

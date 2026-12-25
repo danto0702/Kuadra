@@ -96,6 +96,39 @@ export const GUIAS: Guia[] = [
     ],
   },
   {
+    id: 'asistente-de-ruta',
+    titulo: 'Usar el asistente de ruta',
+    resumen: 'Lo que falta, registrar por voz y sacar recibos.',
+    icono: 'mic',
+    roles: ['cobrador'],
+    pasos: [
+      {
+        titulo: 'Tu ruta ahora',
+        parrafos: [
+          'Arriba ves las visitas que faltan, el tiempo aproximado y el próximo cliente.',
+          '«Escuchar» lo dice en voz alta, sin mencionar plata.',
+        ],
+        ruta: '/',
+        ancla: 'asistente',
+      },
+      {
+        titulo: 'Registra hablando o escribiendo',
+        parrafos: [
+          'Toca «Registrar por voz» y di, por ejemplo, «Ana Díaz pagó 5.000».',
+          'Revisa lo que entendió y confirma. Nada se guarda solo.',
+        ],
+        ruta: '/',
+        ancla: 'asistente',
+      },
+      {
+        titulo: 'El recibo',
+        parrafos: ['«Generar recibo» trae tu último cobro para WhatsApp o PDF.'],
+        ruta: '/',
+        ancla: 'asistente',
+      },
+    ],
+  },
+  {
     id: 'registrar-gasto',
     titulo: 'Registrar un gasto',
     resumen: 'Gasolina, peajes y demás, con su recibo.',

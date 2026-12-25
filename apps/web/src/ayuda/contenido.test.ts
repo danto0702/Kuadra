@@ -157,9 +157,9 @@ describe('artículos de ayuda', () => {
 });
 
 describe('guías', () => {
-  it('son de 10 a 14, con ids únicos y de 3 a 6 pasos', () => {
+  it('son de 10 a 15, con ids únicos y de 3 a 6 pasos', () => {
     expect(GUIAS.length).toBeGreaterThanOrEqual(10);
-    expect(GUIAS.length).toBeLessThanOrEqual(14);
+    expect(GUIAS.length).toBeLessThanOrEqual(15);
     expect(guiaPorId.size).toBe(GUIAS.length);
     for (const g of GUIAS) {
       expect(g.roles.length, g.id).toBeGreaterThan(0);

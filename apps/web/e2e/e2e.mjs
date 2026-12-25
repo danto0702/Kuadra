@@ -14,6 +14,7 @@ import { e2eConfiguracion } from './configuracion.mjs';
 import { e2eMapa } from './mapa.mjs';
 import { e2ePin } from './pin.mjs';
 import { e2ePlan } from './plan.mjs';
+import { e2eVoz } from './voz.mjs';
 import { e2eReportes } from './reportes.mjs';
 import { e2eSoporte } from './soporte.mjs';
 
@@ -481,6 +482,7 @@ try {
     await movil.close();
   }
 
+  await e2eVoz(navegador, ok, sinDesbordamiento);
   await e2eCaja(navegador, ok, sinDesbordamiento);
   await e2eMapa(navegador, ok, sinDesbordamiento);
   await e2eReportes(navegador, ok, sinDesbordamiento);

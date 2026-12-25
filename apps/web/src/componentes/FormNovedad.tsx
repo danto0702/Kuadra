@@ -1,24 +1,38 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import type { FormEvent } from 'react';
 import { useApp } from '../app/contexto';
 import { TIPOS_NOVEDAD, registrarNovedad } from '../datos/operaciones';
 import type { TipoNovedad } from '../datos/tipos';
 import { obtenerUbicacion } from '../datos/ubicacion';
+import { fechaLarga } from '../datos/formato';
+import { hoyISO } from '../datos/reloj';
+import { ResumenVoz } from './asistente/ResumenVoz';
 import { Boton, Casilla, Hoja } from '../ui';
 
 export function HojaNovedad({
   clienteId,
   nombre,
   onCerrar,
+  voz,
+  onRegistrado,
 }: {
   clienteId: string;
   nombre: string;
   onCerrar(): void;
+  /** Lo que llegó por el asistente: la hoja abre llena y la persona confirma. */
+  voz?: { tipo: TipoNovedad; fecha: string; nota: string };
+  onRegistrado?(): void;
 }) {
-  const { entorno } = useApp();
-  const [tipo, setTipo] = useState<TipoNovedad>('no_encontrado');
-  const [fecha, setFecha] = useState('');
-  const [nota, setNota] = useState('');
+  const { entorno, db } = useApp();
+  const [tipo, setTipo] = useState<TipoNovedad>(voz?.tipo ?? 'no_encontrado');
+  const [fecha, setFecha] = useState(voz?.fecha ?? '');
+  const [nota, setNota] = useState(voz?.nota ?? '');
+  const repetida = useLiveQuery(async () => {
+    if (!voz) return false;
+    const lista = await db.novedades.where('cliente_id').equals(clienteId).toArray();
+    return lista.some((n) => n.tipo === tipo && hoyISO(n.creado_ms) === hoyISO(Date.now()));
+  }, [db, clienteId, tipo]);
   const [gps, setGps] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -36,6 +50,7 @@ export function HojaNovedad({
         nota,
         ubicacion,
       });
+      onRegistrado?.();
       onCerrar();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos guardar la novedad.');
@@ -46,6 +61,16 @@ export function HojaNovedad({
   return (
     <Hoja titulo={`Novedad de ${nombre}`} onCerrar={onCerrar}>
       <form className="formulario" onSubmit={(e) => void guardar(e)} noValidate>
+        {voz ? (
+          <ResumenVoz
+            partes={[
+              nombre,
+              TIPOS_NOVEDAD.find(([v]) => v === tipo)?.[1] ?? '',
+              tipo === 'promesa_pago' ? (fecha ? fechaLarga(fecha) : 'falta la fecha') : '',
+            ]}
+            avisos={repetida ? ['Hoy ya guardaste esta misma novedad de este cliente.'] : []}
+          />
+        ) : null}
         <fieldset className="opciones">
           <legend className="campo__etiqueta">¿Qué pasó?</legend>
           {TIPOS_NOVEDAD.map(([valor, texto]) => (
@@ -99,6 +124,11 @@ export function HojaNovedad({
           <Boton type="submit" cargando={guardando}>
             Guardar novedad
           </Boton>
+          {voz ? (
+            <Boton variante="fantasma" onClick={onCerrar}>
+              Cancelar
+            </Boton>
+          ) : null}
         </div>
       </form>
     </Hoja>

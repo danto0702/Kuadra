@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { HojaCobro } from '../componentes/HojaCobro';
 import { GuiaInicio } from '../componentes/GuiaInicio';
+import { TarjetaRuta } from '../componentes/asistente/TarjetaRuta';
 import { useApp } from '../app/contexto';
 import { useRuta } from '../app/useRuta';
 import { fechaCorta, pesosTxt } from '../datos/formato';
@@ -90,7 +91,9 @@ export function FilaCliente({
 export function PaginaRuta() {
   const { contexto, sync } = useApp();
   const [orden, setOrden] = useState<OrdenLista>(leerOrdenLista);
-  const { filas, resumen, caja, cargando, plan } = useRuta({ miOrden: orden === 'mio' });
+  const { filas, resumen, caja, cargando, plan, pagos, hoy } = useRuta({
+    miOrden: orden === 'mio',
+  });
   const [consulta, setConsulta] = useState('');
   const [limite, setLimite] = useState(PAGINA);
   const [cobrando, setCobrando] = useState<FilaRuta | null>(null);
@@ -152,6 +155,16 @@ export function PaginaRuta() {
         </div>
       </div>
 
+      {contexto?.rol === 'cobrador' && !cargando ? (
+        <TarjetaRuta
+          filas={filas}
+          plan={plan}
+          pagos={pagos}
+          hoy={hoy}
+          caja={caja}
+          onCobrar={setCobrando}
+        />
+      ) : null}
       {guia}
       {caja?.estado === 'precerrada' ? (
         <p className="banner" role="status">

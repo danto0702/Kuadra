@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { uuidv7 } from '@kuadra/dominio';
 import { useApp } from '../../app/contexto';
 import type { RutaAdmin, UsoRuta } from '../../datos/admin';
+import { conMetaDeRuta, minutosVisitaValidos } from '../../datos/empresa';
 import { esLimiteDeRutas, mensajeServidor } from '../../datos/errores';
 import { useConfiguracion } from '../../pages/PaginaConfiguracion';
 import { Boton, CampoSelect, CampoTexto, Casilla, Hoja, Tarjeta } from '../../ui';
@@ -91,6 +92,9 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
   const [cobrador, setCobrador] = useState(ruta?.cobrador_id ?? '');
   const antes = datos.supervisores.filter((s) => s.ruta_id === ruta?.id).map((s) => s.perfil_id);
   const [marcados, setMarcados] = useState<string[]>(antes);
+  const metaAntes = String(datos.org.config.minutos_por_visita_rutas?.[ruta?.id ?? ''] ?? '');
+  const [meta, setMeta] = useState(metaAntes);
+  const [errorMeta, setErrorMeta] = useState<string>();
   const [errorNombre, setErrorNombre] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const [limite, setLimite] = useState(false);
@@ -114,7 +118,9 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
           ? 'Ya hay una ruta con ese nombre.'
           : undefined,
     );
-    if (!limpio || repetido) return;
+    const metaMala = !minutosVisitaValidos(meta);
+    setErrorMeta(metaMala ? 'Escribe de 1 a 240 minutos, o déjalo vacío.' : undefined);
+    if (!limpio || repetido || metaMala) return;
     setGuardando(true);
     setError(null);
     try {
@@ -127,6 +133,14 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
       }
       for (const p of antes.filter((x) => !marcados.includes(x))) {
         await api.admin.quitarSupervisor(id.current, p);
+      }
+      if (meta !== metaAntes) {
+        // Se vuelve a leer justo antes de guardar para no pisar otras claves.
+        const fresca = (await api.admin.leer(orgId)).org;
+        await api.admin.actualizarOrg(orgId, {
+          nombre: fresca.nombre,
+          config: conMetaDeRuta(fresca.config, id.current, meta),
+        });
       }
       await recargar();
       onCerrar();
@@ -165,6 +179,19 @@ function HojaRuta({ ruta, onCerrar }: { ruta: RutaAdmin | null; onCerrar(): void
             </option>
           ))}
         </CampoSelect>
+        <CampoTexto
+          etiqueta="Minutos por visita en esta ruta (opcional)"
+          ayuda={
+            datos.org.config.minutos_por_visita
+              ? `Vacío usa la meta de la empresa: ${datos.org.config.minutos_por_visita} min.`
+              : 'El cobrador ve cuánto tiempo le falta. Vacío usa la meta de la empresa.'
+          }
+          inputMode="numeric"
+          value={meta}
+          error={errorMeta}
+          autoComplete="off"
+          onChange={(e) => setMeta(e.target.value.replace(/\D/g, ''))}
+        />
         <fieldset className="config__grupo">
           <legend className="campo__etiqueta">Supervisores</legend>
           {supervisores.length === 0 ? (

@@ -19,11 +19,14 @@ import { cruzarPartes, repartirCobro } from '@kuadra/dominio';
 import { RepartoCreditos } from './RepartoCreditos';
 import type { CuentaDestino, PagoLocal } from '../datos/tipos';
 import { obtenerUbicacion } from '../datos/ubicacion';
-import { Boton, Hoja, Icono, CampoTexto, TecladoNumerico } from '../ui';
+import { Boton, Casilla, Hoja, Icono, CampoTexto, TecladoNumerico } from '../ui';
 import { AccionesPdf } from './AccionesPdf';
 import { PantallaQr } from './PantallaQr';
 import { useModuloPdf } from './useModuloPdf';
 import { cargarRecibo, numeroComprobante } from '../datos/recibo';
+import { pagoRepetido } from '../datos/repetidos';
+import { MONTO_BAJO } from '../datos/voz/interpretar';
+import { ResumenVoz } from './asistente/ResumenVoz';
 
 type Metodo = 'efectivo' | 'digital' | 'mixto';
 type Editando = 'total' | 'efectivo' | 'credito' | null;
@@ -43,8 +46,27 @@ interface Resultado {
   reparto?: { etiqueta: string; monto: number }[];
 }
 
+/** Lo que llegó por el asistente: la hoja abre llena y la persona confirma. */
+export interface CobroPorVoz {
+  monto: number;
+  metodo: Metodo;
+  banco: string;
+  /** Avisos que no dependen de lo que se corrija aquí (p. ej. se dijo «ayer»). */
+  avisos: string[];
+}
+
 /** Cobro en ≤3 toques: Cobrar -> método -> Confirmar. Todo se guarda en el teléfono primero. */
-export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void }) {
+export function HojaCobro({
+  fila,
+  onCerrar,
+  voz,
+  onRegistrado,
+}: {
+  fila: FilaRuta;
+  onCerrar(): void;
+  voz?: CobroPorVoz;
+  onRegistrado?(): void;
+}) {
   const { entorno, api, db, contexto, sync } = useApp();
   const config = useConfig();
   const org = useOrg();
@@ -56,14 +78,15 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
   );
   // Reparto elegido a mano; sin él se paga primero lo más antiguo.
   const [manual, setManual] = useState<Record<string, number> | null>(null);
-  const [metodo, setMetodo] = useState<Metodo | null>(null);
-  const [monto, setMonto] = useState(Math.min(fila.montoSugerido, saldoCredito));
-  const [efectivo, setEfectivo] = useState(0);
+  const [metodo, setMetodo] = useState<Metodo | null>(voz?.metodo ?? null);
+  const [monto, setMonto] = useState(voz?.monto ?? Math.min(fila.montoSugerido, saldoCredito));
+  const [efectivo, setEfectivo] = useState(voz?.metodo === 'mixto' ? Math.floor(voz.monto / 2) : 0);
   const [editando, setEditando] = useState<Editando>(null);
   const [creditoEditado, setCreditoEditado] = useState('');
   const [buffer, setBuffer] = useState('');
   const [cuenta, setCuenta] = useState<CuentaDestino | null>(null);
-  const [banco, setBanco] = useState('');
+  const [banco, setBanco] = useState(voz?.banco ?? '');
+  const [entendido, setEntendido] = useState(false);
   const [bancoOtro, setBancoOtro] = useState('');
   const [referencia, setReferencia] = useState('');
   const [foto, setFoto] = useState<Blob | null>(null);
@@ -81,6 +104,30 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
   const fotoObligatoria = config.foto_comprobante_obligatoria === true;
   const parteDigital = metodo === 'mixto' ? monto - efectivo : monto;
   const requiereDigital = metodo === 'digital' || metodo === 'mixto';
+
+  // Solo por voz: lo que merece una segunda mirada antes de confirmar.
+  const repetido = useLiveQuery(
+    async () =>
+      voz
+        ? pagoRepetido(
+            await db.pagos.where('cliente_id').equals(fila.cliente.id).toArray(),
+            monto,
+            Date.now(),
+          )
+        : false,
+    [db, fila.cliente.id, monto],
+  );
+  const alertas = voz
+    ? [
+        ...voz.avisos,
+        ...(monto > 0 && monto < MONTO_BAJO
+          ? [`${pesosTxt(monto)} parece muy poco. Si eran miles, toca «Editar monto».`]
+          : []),
+        ...(repetido
+          ? ['Hace unos minutos ya registraste un cobro igual a este cliente. No lo repitas.']
+          : []),
+      ]
+    : [];
 
   const reparto: Record<string, number> =
     manual ??
@@ -169,6 +216,10 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
       setError('Toma la foto del comprobante para continuar.');
       return;
     }
+    if (alertas.length > 0 && !entendido) {
+      setError('Revisa los avisos y marca la casilla para confirmar.');
+      return;
+    }
     const credito = fila.credito;
     if (!credito) return;
     let abonos: { credito_id: string; monto: number }[] | null = null;
@@ -198,6 +249,7 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
         ubicacion,
         saldoCredito,
       });
+      onRegistrado?.();
       setResultado({
         grupo: r.grupo_pago_id,
         total: monto,
@@ -292,10 +344,38 @@ export function HojaCobro({ fila, onCerrar }: { fila: FilaRuta; onCerrar(): void
 
   return (
     <Hoja titulo={`Cobrar a ${nombre}`} onCerrar={onCerrar}>
+      {voz ? (
+        <ResumenVoz
+          partes={[
+            nombre,
+            pesosTxt(monto),
+            metodo === 'digital'
+              ? banco && banco !== 'Otro'
+                ? banco
+                : 'Digital'
+              : metodo === 'mixto'
+                ? 'Mixto'
+                : 'Efectivo',
+          ]}
+          avisos={[
+            ...(monto > saldoCredito
+              ? [`El valor pasa lo que debe: ${pesosTxt(saldoCredito)}. Corrígelo.`]
+              : []),
+            ...alertas,
+          ]}
+        />
+      ) : null}
+      {alertas.length > 0 ? (
+        <Casilla checked={entendido} onChange={(e) => setEntendido(e.target.checked)}>
+          Ya lo revisé: registrar este cobro
+        </Casilla>
+      ) : null}
       <div className="cobro__resumen">
-        <p className="cobro__monto" data-testid="monto-cobro">
-          {pesosTxt(monto)}
-        </p>
+        {voz ? null : (
+          <p className="cobro__monto" data-testid="monto-cobro">
+            {pesosTxt(monto)}
+          </p>
+        )}
         <Boton variante="fantasma" icono="pen" onClick={() => abrirTeclado('total')}>
           Editar monto
         </Boton>

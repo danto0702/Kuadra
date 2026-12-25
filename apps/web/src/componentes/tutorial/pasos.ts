@@ -117,6 +117,7 @@ function recorrido(rol: Exclude<Rol, 'bodeguero'>, escritorio: boolean): Paso[] 
           'Toca «Cobrar».',
           'Elige «Efectivo», «Digital» o «Mixto».',
           'Toca «Confirmar». Si es digital, antes anota cuenta, banco y referencia.',
+          'Arriba, en «Tu ruta ahora», ves lo que falta y con «Registrar por voz» dices o escribes un pago, una novedad o un gasto.',
         ],
         destino: '/',
       },

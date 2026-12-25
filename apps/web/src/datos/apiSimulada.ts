@@ -229,6 +229,7 @@ export class ApiSimulada implements ApiKuadra {
           : { qr_contenido: 'Demostración de Kuadra: este código no recibe pagos' }),
         llaves: [{ tipo: 'Bre-B', valor: '@negocio-demo (ficticia)' }],
         bancos: ['Nequi', 'Daviplata', 'Bancolombia', 'Bre-B'],
+        minutos_por_visita: 12,
         ...opciones.config,
       },
     };

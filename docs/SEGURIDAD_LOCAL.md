@@ -12,6 +12,7 @@ Todas las tablas de la base local (IndexedDB) salvo `sesion`: clientes, crédito
 - En `sesion`: usuario, nombre y código de perfil (para la pantalla de bloqueo), sal, número de iteraciones, fecha de inicio e intentos fallidos.
 - En `localStorage`: tema, orden de la ruta, opciones de la demostración, perfil de la cuenta abierta (`kuadra.perfil`, se borra al cerrarla) y quién ya vio el tutorial (`kuadra.tutorial`: UUID de perfil y rol). «Cerrar sesión y borrar» limpia la base local pero conserva estas preferencias. También quedan las guías terminadas (`kuadra.guias`: UUID de perfil, rol y guía; en la demostración `kuadra.demo.guias`) y que ya se mostró el saludo del asistente (`kuadra.pascalbot.globo`).
 - El chat de ayuda (Pascalbot) no guarda ni envía lo que se escribe: vive en memoria y se borra al bloquear o cerrar sesión. Solo sale del teléfono si la persona toca «Escribir por WhatsApp», con las palabras de su duda que la ayuda reconoce (sin nombres, números ni correos).
+- En `localStorage`, del asistente de ruta: `kuadra.voz` (voz o escritura), `kuadra.asistente.plegado` y `kuadra.asistente.silencio`. El audio y la transcripción no se guardan (`docs/VOZ.md`).
 - Caché del service worker: la app y las zonas del mapa que se hayan visto (pueden revelar por dónde se trabaja). No guarda respuestas de la API ni fotos.
 - La memoria caché normal del navegador puede conservar las fotos de comprobantes que se abren en la bandeja o en caja.
 - Los archivos que el usuario descarga o comparte (PDF, Excel, CSV).

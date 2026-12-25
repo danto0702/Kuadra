@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useApp } from '../../app/contexto';
-import { formEmpresa, fusionarEmpresa, listaBancos } from '../../datos/empresa';
+import {
+  formEmpresa,
+  fusionarEmpresa,
+  listaBancos,
+  minutosVisitaValidos,
+} from '../../datos/empresa';
 import type { FormEmpresa } from '../../datos/empresa';
 import { mensajeServidor } from '../../datos/errores';
 import { aEntero, pesosTxt } from '../../datos/formato';
@@ -28,6 +33,9 @@ export function SeccionEmpresa() {
     const faltan: Record<string, string> = {};
     if (!form.nombre.trim()) faltan.nombre = 'Escribe el nombre de la empresa.';
     if (!/^\d{1,4}$/.test(form.minutos)) faltan.minutos = 'Escribe los minutos (0 a 9999).';
+    if (!minutosVisitaValidos(form.minutosVisita)) {
+      faltan.minutosVisita = 'Escribe de 1 a 240 minutos, o déjalo vacío.';
+    }
     if (listaBancos(form.bancos).length === 0) faltan.bancos = 'Deja al menos un banco.';
     setErrores(faltan);
     if (Object.keys(faltan).length > 0) return;
@@ -77,6 +85,14 @@ export function SeccionEmpresa() {
           inputMode="numeric"
           value={form.topeGasto}
           onChange={(e) => poner({ topeGasto: e.target.value.replace(/\D/g, '') })}
+        />
+        <CampoTexto
+          etiqueta="Minutos por visita (opcional)"
+          ayuda="Con esta meta el cobrador ve en «Ruta» cuánto tiempo le falta. Cada ruta puede tener la suya, en «Rutas»."
+          inputMode="numeric"
+          value={form.minutosVisita}
+          error={errores.minutosVisita}
+          onChange={(e) => poner({ minutosVisita: e.target.value.replace(/\D/g, '') })}
         />
         <Casilla
           checked={form.arqueoCiego}

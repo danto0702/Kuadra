@@ -23,6 +23,9 @@ export interface OrgConfig {
   cobrador_crea_creditos?: boolean;
   tope_gasto_diario?: number;
   arqueo_ciego?: boolean;
+  /** Meta de minutos por visita (1–240); la de una ruta manda sobre la de la empresa. */
+  minutos_por_visita?: number;
+  minutos_por_visita_rutas?: Record<string, number>;
   [clave: string]: unknown;
 }
 

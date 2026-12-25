@@ -1,0 +1,125 @@
+/** Asistente de ruta: registrar por voz, recibo rápido y tiempo de la ruta. */
+import type { Articulo } from '../tipos';
+
+export const ASISTENTE: Articulo[] = [
+  {
+    id: 'registrar-por-voz',
+    tema: 'cobros',
+    pregunta: '¿Cómo registro algo por voz?',
+    variantes: [
+      'hablarle al telefono para anotar un pago',
+      'dictar un cobro',
+      'asistente de voz',
+      'usar el microfono',
+      'anotar hablando',
+      'registrar sin teclear',
+    ],
+    respuesta: [
+      'En «Ruta», en la tarjeta «Tu ruta ahora», toca «Registrar por voz» y di la frase. Nada se guarda solo: revisas y confirmas.',
+      'El teléfono puede enviar el audio a Google o Apple para convertirlo en texto; Kuadra no lo guarda. También puedes escribir la frase y tocar «Entender», incluso sin señal.',
+    ],
+    pasos: [
+      'Toca «Registrar por voz».',
+      'La primera vez elige «Usar el micrófono» o «Prefiero escribir».',
+      'Di o escribe la frase.',
+      'Revisa los datos y toca «Confirmar».',
+    ],
+    roles: ['cobrador'],
+    ir: { ruta: '/', texto: 'Ir a Ruta' },
+    guia: 'asistente-de-ruta',
+    relacionados: ['voz-frases', 'voz-no-me-oye'],
+  },
+  {
+    id: 'voz-frases',
+    tema: 'cobros',
+    pregunta: '¿Qué frases entiende el registro por voz?',
+    variantes: [
+      'que le puedo decir',
+      'ejemplos de frases',
+      'como le digo que no estaba',
+      'como decir una promesa hablando',
+      'como anotar un gasto hablando',
+    ],
+    respuesta: [
+      'Pagos: «Ana Díaz pagó 5.000». Puedes añadir Nequi, Daviplata, Bre-B o transferencia; la referencia la escribes tú.',
+      'Novedades: «don José no estaba», “local cerrado”, “viajó” o “paga el viernes”. Gastos: «gasté 10.000 en gasolina».',
+      'Si dices que no pagó, que va a pagar o que otro lo contó, no se prepara ningún cobro. No responde preguntas.',
+    ],
+    roles: ['cobrador'],
+    relacionados: ['registrar-por-voz'],
+  },
+  {
+    id: 'voz-no-me-oye',
+    tema: 'cobros',
+    pregunta: '¿Qué hago si no me oye o no abre el micrófono?',
+    variantes: [
+      'no me escucha',
+      'no funciona el microfono',
+      'permiso del microfono negado',
+      'la voz no sirve',
+      'no reconoce lo que digo',
+      'en iphone no escucha',
+    ],
+    respuesta: [
+      'Escribe la frase y toca «Entender»: hace lo mismo y también sirve el dictado del teclado.',
+      'Si negaste el permiso, actívalo en los ajustes del navegador para este sitio. Sin señal, o con la app instalada en algunos iPhone, el reconocimiento puede no estar disponible.',
+    ],
+    roles: ['cobrador'],
+    relacionados: ['registrar-por-voz'],
+  },
+  {
+    id: 'recibo-rapido',
+    tema: 'cobros',
+    pregunta: '¿Cómo saco rápido el recibo del último cobro?',
+    variantes: [
+      'generar recibo',
+      'mandar el recibo del ultimo pago',
+      'recibo de otro cliente',
+      'volver a enviar el comprobante',
+      'boton de recibo en la ruta',
+    ],
+    respuesta: [
+      'En «Ruta» toca «Generar recibo»: sale tu último cobro, listo para WhatsApp o PDF. Abajo puedes buscar el de otro cliente cobrado.',
+    ],
+    roles: ['cobrador'],
+    ir: { ruta: '/', texto: 'Ir a Ruta' },
+    relacionados: ['registrar-por-voz'],
+  },
+  {
+    id: 'tiempo-de-ruta',
+    tema: 'cobros',
+    pregunta: '¿Cómo se calcula el tiempo que me falta de la ruta?',
+    variantes: [
+      'cuanto me falta para terminar',
+      'cuantas visitas me quedan',
+      'a que horas acabo',
+      'tu ruta ahora',
+      'tiempo por cliente',
+    ],
+    respuesta: [
+      'Son las visitas que faltan por los minutos por visita que fija tu administrador, ajustados con tu ritmo de hoy. Es un aproximado: no calcula calles ni desplazamientos.',
+      'Una visita cuenta como hecha con un cobro o una novedad de hoy. «Escuchar» lo dice en voz alta, sin mencionar plata, y el botón del altavoz («Silenciar voz») la apaga.',
+    ],
+    roles: ['cobrador'],
+    ir: { ruta: '/', texto: 'Ir a Ruta' },
+    relacionados: ['registrar-por-voz'],
+  },
+  {
+    id: 'minutos-por-visita',
+    tema: 'configuracion',
+    pregunta: '¿Cómo fijo los minutos por visita de los cobradores?',
+    variantes: [
+      'meta de tiempo por cliente',
+      'cuanto debe demorar el cobrador en cada visita',
+      'tiempo por ruta',
+      'configurar minutos de la ruta',
+      'poner el tiempo que debe gastar',
+    ],
+    respuesta: [
+      'En «Configuración» → «Empresa» escribe «Minutos por visita (opcional)», de 1 a 240. Para una ruta distinta, edítala en «Rutas».',
+      'El cobrador lo recibe cuando su teléfono sincroniza con señal.',
+    ],
+    roles: ['admin'],
+    ir: { ruta: '/configuracion/empresa', texto: 'Ir a Empresa' },
+  },
+];
