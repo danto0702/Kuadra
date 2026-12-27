@@ -5,7 +5,7 @@ import { useApp } from '../app/contexto';
 import { useEnLinea } from '../app/useEnLinea';
 import { AvisoError, SinSenal } from '../componentes/SinSenal';
 import { ErrorApi } from '../datos/api';
-import { Boton, CampoTexto, Tarjeta } from '../ui';
+import { Boton, CampoTexto, Logo, Tarjeta } from '../ui';
 import { mensajePanel, Panel } from './comunes';
 import { PanelAjustes } from './Ajustes';
 import { DetalleEmpresa } from './DetalleEmpresa';
@@ -41,8 +41,8 @@ export function Plataforma() {
         </a>
         <header className="panel__barra">
           <div className="marca">
-            <img src="/flower.svg" alt="" width={32} height={32} />
-            <span className="marca__nombre">Kuadra · Plataforma</span>
+            <Logo sobre="oscuro" />
+            <span className="marca__nombre">Plataforma</span>
           </div>
           <Boton
             variante="fantasma"
@@ -140,8 +140,7 @@ function Entrada({ onDentro }: { onDentro(): void }) {
     <main className="panel-entrada" id="contenido" tabIndex={-1}>
       <Tarjeta className="panel-entrada__tarjeta">
         <div className="marca">
-          <img src="/flower.svg" alt="" width={32} height={32} />
-          <span className="marca__nombre">Kuadra</span>
+          <Logo sobre="claro" alto={48} />
         </div>
         <h1 className="pagina__titulo">Panel de plataforma</h1>
         <p className="pagina__apoyo">Solo para el equipo de PascalIA.</p>

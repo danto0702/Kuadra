@@ -21,6 +21,9 @@
   color: var(--on-night);
   border-bottom: 6px solid var(--yellow);
 }
+.bienvenida__portada .logo {
+  margin-bottom: 8px;
+}
 .bienvenida__titulo {
   font-size: clamp(1.75rem, 7vw, 2.75rem);
   font-weight: 700;

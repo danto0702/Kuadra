@@ -35,7 +35,7 @@ Estados de dinero siempre con color **y** texto/icono (nunca solo color).
 - El amarillo significa "actuar": botones primarios, selección, marcador. No como fondo de secciones grandes.
 - Contenedores blancos con borde de 1px + sombra suave; sin bordes gruesos.
 - Iconos solo del sprite `/iconos.svg` (`<svg><use href="/iconos.svg#money"/></svg>`); nada de emoji.
-- Flor de marca solo desde `/flower.svg`, sin redibujar.
+- Logo de Kuadra solo desde `/logo/` con el componente `Logo`, sin redibujar: `kuadra` (fondo claro), `kuadra-oscuro` (grafito) y `-completo` con «de PascaliA», solo de 72 px de alto o más. El círculo son cuotas: seis pagadas y dos pendientes. Nunca sobre amarillo. Los PNG de la app se generan con `npm run icons -w apps/web` desde `icono.svg` e `icono-lleno.svg`.
 - Objetivos táctiles ≥48×48 px; acciones principales en la zona del pulgar (barra inferior en móvil).
 - Cifras con `font-variant-numeric: tabular-nums`, formato `$ 1.250.000` (es-CO, sin decimales).
 - Modo "sol": tema de alto contraste opcional (fondo blanco puro, texto #000, bordes 2px) para calle.

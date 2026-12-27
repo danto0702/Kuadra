@@ -10,3 +10,4 @@ export * from './Hoja';
 export * from './IndicadorPendientes';
 export * from './Casilla';
 export * from './CampoSelect';
+export * from './Logo';

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { Logo } from '../ui';
 import { CONTACTO, enlaceWhatsApp } from './config';
 
 const DOCUMENTOS = [
@@ -51,10 +52,8 @@ export function Marco({
       <header className="pub-cabeza">
         <div className="pub-ancho pub-cabeza__fila">
           <a className="pub-marca" href="/planes">
-            <img src="/flower.svg" alt="" width={32} height={32} />
-            <span>
-              Kuadra <small>de PascalIA</small>
-            </span>
+            <Logo sobre="oscuro" />
+            <small>de PascaliA</small>
           </a>
           <nav className="pub-cabeza__nav" aria-label="Kuadra">
             {acciones}

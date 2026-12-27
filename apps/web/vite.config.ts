@@ -47,7 +47,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['flower.svg', 'iconos.svg', 'icons/apple-touch-icon.png'],
+      includeAssets: ['logo/*.svg', 'iconos.svg', 'icons/kuadra-apple-touch.png'],
       manifest: {
         name: 'Kuadra de PascalIA',
         short_name: 'Kuadra',
@@ -59,10 +59,10 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/kuadra-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/kuadra-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           {
-            src: '/icons/maskable-512.png',
+            src: '/icons/kuadra-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

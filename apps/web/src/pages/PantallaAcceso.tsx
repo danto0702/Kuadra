@@ -7,7 +7,7 @@ import { PERFILES } from '../app/perfiles';
 import type { PerfilElegible } from '../app/perfiles';
 import { NavLegal } from '../componentes/NavLegal';
 import { ErrorApi } from '../datos/api';
-import { Boton, Casilla, CampoTexto, Icono } from '../ui';
+import { Boton, Casilla, CampoTexto, Icono, Logo } from '../ui';
 
 export const ENLACES_LEGALES = {
   terminos: '/terminos/',
@@ -17,8 +17,7 @@ export const ENLACES_LEGALES = {
 export function Marca() {
   return (
     <div className="marca marca--acceso">
-      <img src="/flower.svg" alt="" width={40} height={40} />
-      <span className="marca__nombre">Kuadra</span>
+      <Logo sobre="claro" alto={56} />
     </div>
   );
 }

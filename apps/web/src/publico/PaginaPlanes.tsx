@@ -220,7 +220,7 @@ export function PaginaPlanes() {
               src="/capturas/ruta.webp"
               width={390}
               height={760}
-              alt="Pantalla de la ruta del día en Kuadra: cobrado hoy frente a lo esperado y la lista de clientes con su botón Cobrar"
+              alt="Pantalla de la ruta del día en Kuadra: visitas y tiempo que faltan, a quién visitar ahora, registro por voz y lo cobrado hoy"
             />
             <figcaption>Captura de la demostración. Datos ficticios.</figcaption>
           </figure>

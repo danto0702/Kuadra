@@ -4,7 +4,7 @@ import { desactivarDemo } from '../app/entorno';
 import { DESCRIPCIONES, PERFILES, PERFILES_ELEGIBLES } from '../app/perfiles';
 import type { PerfilElegible } from '../app/perfiles';
 import { NavLegal } from '../componentes/NavLegal';
-import { Boton, Icono } from '../ui';
+import { Boton, Icono, Logo } from '../ui';
 import './bienvenida.css';
 
 /** Entrada de la demostración: se elige el perfil y se entra, sin usuario ni PIN. */
@@ -35,8 +35,7 @@ export function PantallaDemo() {
       <div className="bienvenida__marco">
         <header className="bienvenida__portada">
           <div className="marca">
-            <img src="/flower.svg" alt="" width={44} height={44} />
-            <span className="marca__nombre">Kuadra</span>
+            <Logo sobre="oscuro" alto={88} completo />
           </div>
           <h1 className="bienvenida__titulo">Prueba Kuadra con datos ficticios</h1>
           <p className="bienvenida__frase">

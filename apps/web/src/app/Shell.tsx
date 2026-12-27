@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
-import { Icono, IndicadorConexion, IndicadorPendientes } from '../ui';
+import { Icono, IndicadorConexion, IndicadorPendientes, Logo } from '../ui';
 import { useApp, usePendientes } from './contexto';
 import { DESTINOS_ESCRITORIO, DESTINOS_PRINCIPALES, destinosPara } from './destinos';
 import type { Destino } from './destinos';
@@ -30,8 +30,7 @@ function Enlaces({ destinos }: { destinos: Destino[] }) {
 function Marca() {
   return (
     <div className="marca">
-      <img src="/flower.svg" alt="" width={32} height={32} />
-      <span className="marca__nombre">Kuadra</span>
+      <Logo sobre="oscuro" />
     </div>
   );
 }
