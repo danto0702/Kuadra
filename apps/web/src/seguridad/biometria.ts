@@ -30,7 +30,7 @@ export async function registrarBiometria(
     const salPrf = aleatorio(32);
     const cred = (await navigator.credentials.create({
       publicKey: {
-        rp: { name: 'Kuadra de PascalIA', id: location.hostname },
+        rp: { name: 'Kuadra de PascaliA', id: location.hostname },
         user: { id: aleatorio(16), name: usuario, displayName: usuario },
         challenge: aleatorio(32),
         pubKeyCredParams: [

@@ -206,7 +206,7 @@ Las acciones `enlace` y `enlace_clave` llevan `Authorization: Bearer <JWT de pla
 
 ## Acceso temporal de soporte (migración `20261223001400`)
 
-La empresa autoriza, PascalIA entra y **cada ingreso queda a la vista de la empresa**. Solo lectura. La concesión no tiene beneficiario fijo (`admin_id` null = cualquier administrador de la plataforma) y ya no se inserta por la API: solo con `autorizar_soporte`. `soporte_activo(org)` exige concesión sin vencer y un ingreso propio registrado hace menos de una hora; sin eso no se lee nada, tampoco directo por la API.
+La empresa autoriza, PascaliA entra y **cada ingreso queda a la vista de la empresa**. Solo lectura. La concesión no tiene beneficiario fijo (`admin_id` null = cualquier administrador de la plataforma) y ya no se inserta por la API: solo con `autorizar_soporte`. `soporte_activo(org)` exige concesión sin vencer y un ingreso propio registrado hace menos de una hora; sin eso no se lee nada, tampoco directo por la API.
 
 | RPC (schema `kuadra`) | Quién | Devuelve / efecto |
 |---|---|---|

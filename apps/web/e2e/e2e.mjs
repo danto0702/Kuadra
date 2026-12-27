@@ -496,7 +496,7 @@ try {
 
   // Manifiesto instalable
   const manifiesto = await (await fetch(`${URL_BASE}/manifest.webmanifest`)).json();
-  assert.equal(manifiesto.name, 'Kuadra de PascalIA');
+  assert.equal(manifiesto.name, 'Kuadra de PascaliA');
   assert.equal(manifiesto.lang, 'es-CO');
   ok('manifiesto de la PWA');
 } catch (e) {

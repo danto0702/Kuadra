@@ -1,6 +1,6 @@
 # Kuadra — Plan maestro
 
-Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas. Base: `docs/ESPECIFICACION.md`, con los ajustes de este documento.
+Producto: **Kuadra de PascaliA**, SaaS multi-empresa de seguimiento a cobranzas. Base: `docs/ESPECIFICACION.md`, con los ajustes de este documento.
 
 ## Decisiones tomadas con el dueño del producto (2026-12-20)
 
@@ -15,7 +15,7 @@ Producto: **Kuadra de PascalIA**, SaaS multi-empresa de seguimiento a cobranzas.
 | Dispositivos | Cualquier dispositivo: móvil primero (Android e iOS vía PWA), optimizado también para PC. Presupuesto de rendimiento pensado para gama baja. |
 | Impresión térmica | Fuera del MVP; después, solo Android (Capacitor). |
 | WhatsApp | MVP: enlace `wa.me` manual. WhatsApp Business API = servicio adicional configurable (de pago). |
-| Marca | Kuadra de PascalIA, identidad PascalIA (ver `docs/DISENO.md`). |
+| Marca | Kuadra de PascaliA, identidad PascaliA (ver `docs/DISENO.md`). |
 
 ## Ajustes a la especificación
 

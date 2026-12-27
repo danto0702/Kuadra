@@ -37,7 +37,7 @@ export function PaginaClave({ token }: { token: string | null }) {
 
   return (
     <Marco
-      titulo="Cambia tu contraseña · Kuadra de PascalIA"
+      titulo="Cambia tu contraseña · Kuadra de PascaliA"
       descripcion="Crea una contraseña nueva para tu cuenta de Kuadra."
       noIndexar
     >

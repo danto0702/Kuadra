@@ -70,7 +70,7 @@ export async function e2eSoporte(navegador, ok, sinDesbordamiento) {
     assert.equal(await pagina.getByLabel('Duración').inputValue(), '24');
     await revisar(pagina, `soporte empresa ${sufijo}`, sinDesbordamiento);
     await pagina.getByRole('button', { name: 'Autorizar acceso' }).click();
-    await pagina.getByText('PascalIA no ha ingresado.').waitFor();
+    await pagina.getByText('PascaliA no ha ingresado.').waitFor();
 
     await entrarAlPanel(pagina);
     await pagina.getByText('Con permiso de soporte (1)').waitFor();
@@ -98,7 +98,7 @@ export async function e2eSoporte(navegador, ok, sinDesbordamiento) {
     await pagina.getByRole('heading', { name: 'Últimas cajas' }).waitFor();
     await revisar(pagina, `soporte cajas ${sufijo}`, sinDesbordamiento);
     await vistas.getByRole('button', { name: 'Historial' }).click();
-    await pagina.getByText(/PascalIA · soporte ingreso/).waitFor();
+    await pagina.getByText(/PascaliA · soporte ingreso/).waitFor();
     await revisar(pagina, `soporte historial ${sufijo}`, sinDesbordamiento);
     const guardado = await pagina.evaluate(() =>
       JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
@@ -106,7 +106,7 @@ export async function e2eSoporte(navegador, ok, sinDesbordamiento) {
     assert.ok(!guardado.includes('No me cuadra'), 'lo consultado no se guarda');
 
     await ir(pagina, '/configuracion/soporte');
-    await pagina.getByText(/^Ingreso de PascalIA:/).waitFor();
+    await pagina.getByText(/^Ingreso de PascaliA:/).waitFor();
     await revisar(pagina, `soporte con ingreso ${sufijo}`, sinDesbordamiento);
     await captura(pagina, `empresa-${sufijo}`);
     await pagina.getByRole('button', { name: 'Quitar acceso' }).click();

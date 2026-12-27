@@ -105,7 +105,7 @@ export const GENERAL: Articulo[] = [
       'pascalia puede ver mis datos',
     ],
     respuesta: [
-      'PascalIA no ve tus clientes ni tu cartera si no lo autorizas. El permiso es de solo lectura, con fecha de fin y cada ingreso queda anotado.',
+      'PascaliA no ve tus clientes ni tu cartera si no lo autorizas. El permiso es de solo lectura, con fecha de fin y cada ingreso queda anotado.',
       'No muestra documentos, teléfonos, direcciones ni fotos de tus clientes.',
     ],
     pasos: [

@@ -186,7 +186,7 @@ export function PaginaPlanes() {
 
   return (
     <Marco
-      titulo="Planes y prueba gratis · Kuadra de PascalIA"
+      titulo="Planes y prueba gratis · Kuadra de PascaliA"
       descripcion="Kuadra: programa para créditos y cobranza en ruta, con o sin señal. Conoce los planes y pide la prueba de 14 días sin tarjeta."
       acciones={
         <a className="pub-enlace pub-enlace--planes" href="#planes">

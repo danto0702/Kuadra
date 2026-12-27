@@ -15,7 +15,7 @@ export interface Concesion {
   creada_por_nombre: string | null;
   hasta: string;
   revocada: boolean;
-  /** Ingresos de PascalIA, el más reciente primero. */
+  /** Ingresos de PascaliA, el más reciente primero. */
   ingresos: string[];
 }
 

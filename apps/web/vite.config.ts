@@ -49,7 +49,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['logo/*.svg', 'iconos.svg', 'icons/kuadra-apple-touch.png'],
       manifest: {
-        name: 'Kuadra de PascalIA',
+        name: 'Kuadra de PascaliA',
         short_name: 'Kuadra',
         description: 'Seguimiento de cobranzas para tu ruta, incluso sin conexión.',
         lang: 'es-CO',

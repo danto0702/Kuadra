@@ -111,7 +111,7 @@ export function PantallaBienvenida({
 
           <footer className="bienvenida__pie">
             <a className="bienvenida__equipo" href="/plataforma">
-              Equipo PascalIA: panel de plataforma
+              Equipo PascaliA: panel de plataforma
             </a>
             <NavLegal />
           </footer>

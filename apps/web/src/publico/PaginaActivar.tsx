@@ -142,7 +142,7 @@ function Formulario({
       </dl>
       {existente ? (
         <p className="pub-aviso" role="status">
-          Este correo ya tiene cuenta PascalIA. Escribe la contraseña de esa cuenta:{' '}
+          Este correo ya tiene cuenta PascaliA. Escribe la contraseña de esa cuenta:{' '}
           <strong>tu contraseña no cambia</strong>.
         </p>
       ) : null}
@@ -173,7 +173,7 @@ function Formulario({
         error={errores.usuario}
       />
       <CampoContrasena
-        etiqueta={existente ? 'Contraseña de tu cuenta PascalIA' : 'Crea tu contraseña'}
+        etiqueta={existente ? 'Contraseña de tu cuenta PascaliA' : 'Crea tu contraseña'}
         valor={contrasena}
         onCambio={(v) => {
           setContrasena(v);
@@ -249,7 +249,7 @@ export function PaginaActivar({ token }: { token: string | null }) {
 
   return (
     <Marco
-      titulo="Activa tu empresa · Kuadra de PascalIA"
+      titulo="Activa tu empresa · Kuadra de PascaliA"
       descripcion="Crea tu acceso y activa la prueba de Kuadra."
       noIndexar
     >
@@ -282,7 +282,7 @@ export function PaginaActivar({ token }: { token: string | null }) {
             <h1>Tu empresa quedó activa</h1>
             <p>
               La prueba de 14 días empezó hoy. Entra con tu correo <strong>{fase.correo}</strong> y{' '}
-              {fase.cuentaExistente ? 'la contraseña de tu cuenta PascalIA' : 'tu contraseña'}; allí
+              {fase.cuentaExistente ? 'la contraseña de tu cuenta PascaliA' : 'tu contraseña'}; allí
               encontrarás la guía de inicio.
             </p>
             <a className="boton boton--primario" href="/?correo=1" onClick={salirDeDemostracion}>
@@ -293,7 +293,7 @@ export function PaginaActivar({ token }: { token: string | null }) {
           <div role="alert">
             <h1>Falta un paso con tu cuenta</h1>
             <p>
-              El correo <strong>{inv.correo}</strong> ya tiene una cuenta PascalIA sin confirmar.
+              El correo <strong>{inv.correo}</strong> ya tiene una cuenta PascaliA sin confirmar.
               Escríbenos para ayudarte a activar tu empresa.
             </p>
             <Escribenos mensaje="Hola, mi correo ya tiene cuenta y necesito activar Kuadra." />

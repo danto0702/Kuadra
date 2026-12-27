@@ -1,6 +1,8 @@
 # Kuadra — Sistema de diseño
 
-Identidad PascalIA, familia **corporativa** (hermana de CuentaFacil): Bricolage Grotesque (títulos, cifras) + Geist (texto). Nunca mezclar con Montserrat/Inter.
+Identidad PascaliA, familia **corporativa** (hermana de CuentaFacil): Bricolage Grotesque (títulos, cifras) + Geist (texto). Nunca mezclar con Montserrat/Inter.
+
+El nombre se escribe **PascaliA** (manual 2027). Las migraciones ya aplicadas conservan la grafía anterior y no se editan.
 
 Fuentes autoalojadas con `@fontsource-variable/bricolage-grotesque` y `@fontsource-variable/geist` (la PWA debe funcionar sin red; licencia OFL, registrar en aviso legal).
 

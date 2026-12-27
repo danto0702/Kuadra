@@ -176,7 +176,7 @@ export class SoporteDemo {
     if (!this.ingresoVigente(c)) {
       c.ingresoEn = this.ctx.ahora();
       c.ingresos.unshift(this.iso());
-      this.anotar('PascalIA', 'soporte_ingreso');
+      this.anotar('PascaliA', 'soporte_ingreso');
     }
     return {
       hasta: c.hasta,

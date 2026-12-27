@@ -10,7 +10,7 @@ export interface DatosActivacion {
 }
 
 /**
- * Cuenta PascalIA que ya existe: se entra con su contraseña (sin cambiarla) y se llama la RPC.
+ * Cuenta PascaliA que ya existe: se entra con su contraseña (sin cambiarla) y se llama la RPC.
  * La sesión no se guarda y se cierra solo en este navegador. Supabase se descarga solo aquí.
  */
 export async function activarConCuentaExistente(d: DatosActivacion): Promise<void> {

@@ -1,4 +1,4 @@
-# Kuadra de PascalIA
+# Kuadra de PascaliA
 
 Kuadra es un SaaS de seguimiento a cobranzas (créditos y ventas a crédito) para cobradores y organizaciones. Es una PWA que funciona primero en el celular (Android e iOS) y también en computador, pensada para trabajar sin conexión.
 

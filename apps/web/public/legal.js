@@ -1,4 +1,4 @@
-/* Kuadra de PascalIA · capa legal común (adaptada de pascalia-web/legal.js, ver CUMPLIMIENTO.md).
+/* Kuadra de PascaliA · capa legal común (adaptada de pascalia-web/legal.js, ver CUMPLIMIENTO.md).
    - Enlace "Saltar al contenido" y franja legal en las páginas con <main>.
      La app ya trae los suyos: <body data-sin-franja-legal> oculta la franja, nunca el aviso.
    - Aviso de cookies con opciones del mismo peso (Aceptar / Rechazar / Configurar). En la app va
@@ -87,9 +87,9 @@
         '<a href="/reembolsos/">Reembolsos</a><a href="/politica-de-cookies/">Cookies</a>' +
         '<a href="/eliminar-mis-datos/">Eliminar mis datos</a><a href="/aviso-legal/">Aviso legal y créditos</a>' +
         '<button type="button" data-pl-cookies>Configurar cookies</button></nav>' +
-        "<p>PascalIA · Responsable: Danilo Orlando Torrado Blanco, C.C. 1.090.453.097 · Calle 11 # 13-55, Ábrego, Norte de Santander, Colombia · " +
+        "<p>PascaliA · Responsable: Danilo Orlando Torrado Blanco, C.C. 1.090.453.097 · Calle 11 # 13-55, Ábrego, Norte de Santander, Colombia · " +
         '<a href="mailto:contacto@pascalia.lat">contacto@pascalia.lat</a> · WhatsApp <a href="https://wa.me/573123885012">+57 312 388 5012</a></p>' +
-        "<p>Kuadra es un programa de computador: PascalIA no presta dinero ni cobra deudas. Para mayores de 18 años.</p></footer>"));
+        "<p>Kuadra es un programa de computador: PascaliA no presta dinero ni cobra deudas. Para mayores de 18 años.</p></footer>"));
     }
     document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("[data-pl-cookies]")) { e.preventDefault(); mostrar(true); } });
     if (!estado) mostrar(false);

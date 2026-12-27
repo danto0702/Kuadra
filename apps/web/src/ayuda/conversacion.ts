@@ -72,7 +72,7 @@ export function responder(texto: string, { rol, articulos }: Entorno): Respuesta
   ) {
     return {
       pose: 'explica',
-      texto: ['Claro. Puedes escribirle al equipo de PascalIA:'],
+      texto: ['Claro. Puedes escribirle al equipo de PascaliA:'],
       contacto: true,
     };
   }

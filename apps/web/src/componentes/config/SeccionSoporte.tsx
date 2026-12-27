@@ -15,12 +15,12 @@ const mensaje = (err: unknown, porDefecto: string) =>
     : mensajeServidor(err, porDefecto);
 
 function Ingresos({ lista }: { lista: string[] }) {
-  if (lista.length === 0) return <p className="pagina__apoyo">PascalIA no ha ingresado.</p>;
+  if (lista.length === 0) return <p className="pagina__apoyo">PascaliA no ha ingresado.</p>;
   return (
     <ul className="ficha__lista">
       {lista.map((i, n) => (
         <li key={`${i}-${n}`} className="ficha__fila">
-          <span>Ingreso de PascalIA: {fechaHora(i)}</span>
+          <span>Ingreso de PascaliA: {fechaHora(i)}</span>
         </li>
       ))}
     </ul>
@@ -108,7 +108,7 @@ export function SeccionSoporte() {
         <h2 id="sop-que" className="mas__subtitulo">
           Acceso de soporte
         </h2>
-        <p>PascalIA no ve tus clientes ni tu cartera a menos que lo autorices aquí.</p>
+        <p>PascaliA no ve tus clientes ni tu cartera a menos que lo autorices aquí.</p>
         <p>
           Con el permiso puede ver, sin cambiar nada, rutas, personas, clientes, créditos, pagos,
           cajas e historial. No verá documentos, teléfonos, direcciones ni fotos de tus clientes.
@@ -133,7 +133,7 @@ export function SeccionSoporte() {
             Permiso vigente
           </h2>
           <p role="status">
-            <strong>PascalIA puede ver tu información hasta el {fechaHora(vigente.hasta)}</strong>
+            <strong>PascaliA puede ver tu información hasta el {fechaHora(vigente.hasta)}</strong>
           </p>
           <p>Motivo: {vigente.motivo}</p>
           <Ingresos lista={vigente.ingresos} />
@@ -200,7 +200,7 @@ export function SeccionSoporte() {
 
       {quitando && vigente ? (
         <Hoja titulo="Quitar el acceso de soporte" onCerrar={() => setQuitando(false)}>
-          <p>PascalIA dejará de ver tu información de inmediato.</p>
+          <p>PascaliA dejará de ver tu información de inmediato.</p>
           <AvisoError texto={error} />
           <div className="hoja__acciones">
             <Boton

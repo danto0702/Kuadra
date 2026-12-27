@@ -197,7 +197,7 @@ export function FormSolicitud({
           aria-invalid={errores.autoriza ? true : undefined}
           aria-describedby={errores.autoriza ? 'e-autoriza' : undefined}
         >
-          Autorizo a PascalIA a tratar estos datos para responder mi solicitud, según la{' '}
+          Autorizo a PascaliA a tratar estos datos para responder mi solicitud, según la{' '}
           <a href="/politica-de-datos/" target="_blank" rel="noopener">
             Política de datos
           </a>

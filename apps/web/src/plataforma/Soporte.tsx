@@ -414,7 +414,9 @@ function VistaHistorial(props: PropsVista) {
       titulo="Últimos movimientos"
       vacio="Sin movimientos."
       filas={datos.map(
-        (m) => `${fechaHora(m.fecha)} · ${m.actor} · ${texto(m.accion)} · ${texto(m.tabla)}`,
+        // El servidor aún devuelve el nombre con la grafía anterior de la marca.
+        (m) =>
+          `${fechaHora(m.fecha)} · ${m.actor === 'PascalIA' ? 'PascaliA' : m.actor} · ${texto(m.accion)} · ${texto(m.tabla)}`,
       )}
     />
   );

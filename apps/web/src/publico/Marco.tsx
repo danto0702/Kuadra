@@ -83,13 +83,13 @@ export function Marco({
             </ul>
           </nav>
           <p>
-            PascalIA · Responsable: Danilo Orlando Torrado Blanco, C.C. 1.090.453.097 · Calle 11 #
+            PascaliA · Responsable: Danilo Orlando Torrado Blanco, C.C. 1.090.453.097 · Calle 11 #
             13-55, Ábrego, Norte de Santander, Colombia ·{' '}
             <a href={`mailto:${CONTACTO.correo}`}>{CONTACTO.correo}</a> ·{' '}
             <a href={enlaceWhatsApp(CONTACTO.whatsapp)}>WhatsApp +57 312 388 5012</a>
           </p>
           <p>
-            Kuadra es un programa de computador: PascalIA no presta dinero ni cobra deudas. Para
+            Kuadra es un programa de computador: PascaliA no presta dinero ni cobra deudas. Para
             mayores de 18 años. Precios en pesos colombianos.
           </p>
         </div>

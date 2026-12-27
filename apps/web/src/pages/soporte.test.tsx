@@ -42,7 +42,7 @@ describe('soporte en la configuración de la empresa', () => {
     await userEvent.clear(screen.getByLabelText('¿Para qué necesitas ayuda?'));
     await autorizar();
     expect(await screen.findByText(`Motivo: ${MOTIVO}`)).toBeInTheDocument();
-    expect(screen.getByText('PascalIA no ha ingresado.')).toBeInTheDocument();
+    expect(screen.getByText('PascaliA no ha ingresado.')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Quitar acceso' }));
     await userEvent.click(screen.getByRole('button', { name: 'Sí, quitar acceso' }));

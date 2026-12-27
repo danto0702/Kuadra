@@ -111,7 +111,7 @@ describe('Pascalbot', () => {
     await preguntar(chat, 'muchas gracias');
     expect(chat).toHaveTextContent('¡Con gusto!');
     await preguntar(chat, 'quiero hablar con una persona');
-    expect(chat).toHaveTextContent('equipo de PascalIA');
+    expect(chat).toHaveTextContent('equipo de PascaliA');
   });
 
   it('sin sesión solo responde lo público, y al bloquear se borra la conversación', async () => {

@@ -56,7 +56,7 @@ Un pago confirmado no se borra: se anula con motivo y la vigencia vuelve al valo
 
 1. La persona pide la prueba en `/planes`: nombre, empresa, correo, WhatsApp, rutas aproximadas y plan de interés, con autorización de datos y mayoría de edad sin marcar.
 2. La plataforma revisa la solicitud y genera un **enlace de activación** (72 horas, un solo uso). Se envía al correo de la solicitud: así se confirma que es suyo.
-3. En `/activar` la persona crea contraseña, usuario y acepta los términos. Si el correo ya tiene cuenta PascalIA, **no se cambia su contraseña**: debe entrar con ella.
+3. En `/activar` la persona crea contraseña, usuario y acepta los términos. Si el correo ya tiene cuenta PascaliA, **no se cambia su contraseña**: debe entrar con ella.
 4. Se crea la organización, su prueba empieza ese día y sigue una guía de inicio: ruta, cobrador, plantilla, cliente, crédito, caja.
 
 `crear_organizacion` deja de estar disponible para cualquier cuenta: el proyecto de Supabase es compartido y las cuentas de otros productos no deben poder crear empresas aquí.

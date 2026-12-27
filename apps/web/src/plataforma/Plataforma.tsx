@@ -26,7 +26,7 @@ const SECCIONES = [
   ['ajustes', 'Ajustes'],
 ] as const;
 
-/** Panel de PascalIA. Acceso propio con correo y contraseña; no se guarda la sesión. */
+/** Panel de PascaliA. Acceso propio con correo y contraseña; no se guarda la sesión. */
 export function Plataforma() {
   const { api, demo } = useApp();
   const enLinea = useEnLinea();
@@ -125,7 +125,7 @@ function Entrada({ onDentro }: { onDentro(): void }) {
       const codigo = err instanceof ErrorApi ? err.codigo : null;
       setError(
         codigo === 'credenciales'
-          ? 'Correo o contraseña incorrectos. Es la misma contraseña de tu cuenta de PascalIA.'
+          ? 'Correo o contraseña incorrectos. Es la misma contraseña de tu cuenta de PascaliA.'
           : codigo === 'intentos'
             ? 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'
             : codigo === 'no_disponible'
@@ -143,7 +143,7 @@ function Entrada({ onDentro }: { onDentro(): void }) {
           <Logo sobre="claro" alto={48} />
         </div>
         <h1 className="pagina__titulo">Panel de plataforma</h1>
-        <p className="pagina__apoyo">Solo para el equipo de PascalIA.</p>
+        <p className="pagina__apoyo">Solo para el equipo de PascaliA.</p>
         {!enLinea ? <SinSenal para="entrar al panel" /> : null}
         <form className="formulario" onSubmit={(e) => void entrar(e)} noValidate>
           <CampoTexto

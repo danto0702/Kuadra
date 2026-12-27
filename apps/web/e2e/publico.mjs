@@ -260,7 +260,7 @@ async function solicitud() {
   await pagina.goto(`${BASE}/planes`);
   await pagina.getByRole('link', { name: 'Pedir la prueba del plan Negocio' }).click();
   assert.equal(await pagina.getByLabel(/Plan que te interesa/).inputValue(), 'negocio');
-  const autoriza = pagina.getByRole('checkbox', { name: /Autorizo a PascalIA/ });
+  const autoriza = pagina.getByRole('checkbox', { name: /Autorizo a PascaliA/ });
   const mayor = pagina.getByRole('checkbox', { name: /mayor de 18/ });
   assert.equal(await autoriza.isChecked(), false);
   assert.equal(await mayor.isChecked(), false);
@@ -395,7 +395,7 @@ async function activar() {
   await vencido.contexto.close();
   ok('activar: enlace vencido e incompleto');
 
-  // Cuenta PascalIA existente: entra con su contraseña y llama la RPC.
+  // Cuenta PascaliA existente: entra con su contraseña y llama la RPC.
   const sesion = {
     access_token: 'a.b.c',
     refresh_token: 'r',
@@ -422,12 +422,12 @@ async function activar() {
   await p.goto(`${BASE}/activar#t=${TOKEN}`);
   await p.getByText('tu contraseña no cambia').waitFor();
   await p.getByLabel('Usuario').fill('ana');
-  await p.getByLabel('Contraseña de tu cuenta PascalIA').fill('equivocada');
+  await p.getByLabel('Contraseña de tu cuenta PascaliA').fill('equivocada');
   await p.getByRole('checkbox', { name: /Acepto los/ }).check();
   await captura(p, 'activar-cuenta-existente-movil');
   await p.getByRole('button', { name: 'Crear mi empresa' }).click();
   await p.getByText('La contraseña no es correcta.').waitFor();
-  await p.getByLabel('Contraseña de tu cuenta PascalIA').fill('mi-clave-de-siempre');
+  await p.getByLabel('Contraseña de tu cuenta PascaliA').fill('mi-clave-de-siempre');
   await p.getByRole('button', { name: 'Crear mi empresa' }).click();
   await p.getByText('Ese usuario ya está en uso. Elige otro.').waitFor();
   await p.getByRole('button', { name: 'Crear mi empresa' }).click();
