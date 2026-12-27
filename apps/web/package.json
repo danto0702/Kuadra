@@ -14,8 +14,8 @@
     "capturas": "node e2e/capturas.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.1.1",
-    "@fontsource-variable/geist": "^5.1.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/montserrat": "^5.3.1",
     "@kuadra/dominio": "*",
     "@noble/ciphers": "2.5.0",
     "@supabase/supabase-js": "^2.120.1",

@@ -21,8 +21,8 @@
 
   /* Derivados de uso interno (no son tokens de marca) */
   --borde: 1px;
-  --font-titulo: 'Bricolage Grotesque Variable', system-ui, sans-serif;
-  --font-texto: 'Geist Variable', system-ui, sans-serif;
+  --font-titulo: 'Montserrat Variable', system-ui, sans-serif;
+  --font-texto: 'Inter Variable', system-ui, sans-serif;
 }
 
 /* Modo "sol": alto contraste para la calle */

@@ -1,14 +1,14 @@
 /* Estilos de las páginas legales estáticas de Kuadra (mismos tokens que styles/tokens.css). */
 @font-face {
-  font-family: 'Geist Kuadra';
-  src: url('/fuentes/geist-latin-wght-normal.woff2') format('woff2');
+  font-family: 'Inter Kuadra';
+  src: url('/fuentes/inter-latin-wght-normal.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
-  font-family: 'Bricolage Kuadra';
-  src: url('/fuentes/bricolage-grotesque-latin-wght-normal.woff2') format('woff2');
-  font-weight: 200 800;
+  font-family: 'Montserrat Kuadra';
+  src: url('/fuentes/montserrat-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
   font-display: swap;
 }
 *,
@@ -23,12 +23,12 @@ body {
   margin: 0;
   background: #fffdf7;
   color: #1f1f1f;
-  font: 400 1rem/1.6 'Geist Kuadra', system-ui, sans-serif;
+  font: 400 1rem/1.6 'Inter Kuadra', system-ui, sans-serif;
   overflow-wrap: break-word;
 }
 h1,
 h2 {
-  font-family: 'Bricolage Kuadra', system-ui, sans-serif;
+  font-family: 'Montserrat Kuadra', system-ui, sans-serif;
   line-height: 1.15;
 }
 h1 {
@@ -85,10 +85,10 @@ main:focus {
   font-weight: 600;
 }
 .marca span {
-  font: 700 1.3rem 'Bricolage Kuadra', system-ui, sans-serif;
+  font: 700 1.3rem 'Montserrat Kuadra', system-ui, sans-serif;
 }
 .marca small {
-  font: 500 0.8rem 'Geist Kuadra', system-ui, sans-serif;
+  font: 500 0.8rem 'Inter Kuadra', system-ui, sans-serif;
 }
 .antetitulo {
   margin: 0;
